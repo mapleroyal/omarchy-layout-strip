@@ -12,6 +12,7 @@ import tempfile
 
 directory = Path(__file__).resolve().parent
 repo = directory.parent.parent
+shell = Path(os.environ.get("OMARCHY_TEST_SHELL_ROOT", "/usr/share/omarchy/shell"))
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--screenshots", type=Path, help="Save optional 1x and 2x offscreen visual checks here")
 parser.add_argument("--host", choices=("legacy", "pooled", "both"), default="both",
@@ -37,9 +38,9 @@ with tempfile.TemporaryDirectory(prefix="strip-qml-") as temporary:
           }''')
     (config / "shell.qml").write_text(source)
     (config / "LayoutStrip").symlink_to(repo / "plugin", target_is_directory=True)
-    (config / "Commons").symlink_to("/usr/share/omarchy/shell/Commons", target_is_directory=True)
+    (config / "Commons").symlink_to(shell / "Commons", target_is_directory=True)
     (config / "Ui").mkdir()
-    for entry in Path("/usr/share/omarchy/shell/Ui").iterdir():
+    for entry in (shell / "Ui").iterdir():
         if entry.name != "KeyboardPanel.qml":
             (config / "Ui" / entry.name).symlink_to(entry)
     shutil.copy2(directory / "KeyboardPanel.qml", config / "Ui" / "KeyboardPanel.qml")
@@ -64,5 +65,6 @@ with tempfile.TemporaryDirectory(prefix="strip-qml-") as temporary:
         print(result.stdout, end="", flush=True)
         match = re.search(r"STRIP_INPUT_RESULTS (\{[^\n]+\})", result.stdout)
         summary = json.loads(match.group(1)) if match else None
-        passed = bool(result.returncode == 0 and summary and summary["failures"] == 0) and passed
+        passed = bool(result.returncode == 0 and summary and summary["failures"] == 0
+                      and not re.search(r"ReferenceError|TypeError|Unable to assign|Cannot assign|is not a type", result.stdout)) and passed
 sys.exit(0 if passed else 1)

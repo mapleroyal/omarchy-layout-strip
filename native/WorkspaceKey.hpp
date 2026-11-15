@@ -32,4 +32,20 @@ inline bool matches(lua_State* lua, int index, std::optional<uint32_t> numberedI
     const char* text = lua_tolstring(lua, index, &size);
     return addressableName == std::string_view{text, size};
 }
+
+// Hyprland 0.56 exposes signed IDs for named/special workspaces. Preserve exact
+// signed equality on that API; never cast them into 0.57's unsigned namespace.
+inline bool validLegacy(lua_State* lua, int index) {
+    return lua_isinteger(lua, index) || valid(lua, index);
+}
+
+inline bool matchesLegacy(lua_State* lua, int index, int64_t id, std::string_view addressableName) {
+    if (!validLegacy(lua, index))
+        return false;
+    if (lua_isinteger(lua, index))
+        return lua_tointeger(lua, index) == id;
+    size_t size = 0;
+    const char* text = lua_tolstring(lua, index, &size);
+    return addressableName == std::string_view{text, size};
+}
 }

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 import "Geometry.js" as Geometry
@@ -105,7 +106,7 @@ BarWidget {
   readonly property real viewportWidth: Math.max(0, stripWidth - endSpace * 2)
   readonly property bool overflow: naturalWidth > viewportWidth + 0.5
   readonly property real maximumOffset: Math.max(0, naturalWidth - viewportWidth)
-  readonly property color foreground: bar ? bar.barForeground : Color.foreground
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
 
   visible: !vertical
   implicitWidth: visible ? geometryGap : 0
@@ -797,7 +798,7 @@ BarWidget {
       y: Style.space(3)
       width: Style.space(2)
       height: parent.height - Style.space(6)
-      color: Color.accent
+      color: Commons.Color.accent
       z: 5
     }
     BorderSurface {
@@ -808,8 +809,8 @@ BarWidget {
       height: parent.height - Style.space(2)
       y: Style.space(1)
       radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, Style.space(4)) : 0
-      color: Style.selectedFillFor(root.foreground, Color.accent)
-      borderSpec: Border.controlSpec("selected", root.foreground, Color.accent)
+      color: Style.selectedFillFor(root.foreground, Commons.Color.accent)
+      borderSpec: Border.controlSpec("selected", root.foreground, Commons.Color.accent)
       opacity: root.dropTarget ? 0.9 : 0.45
       z: 6
       Image {
@@ -832,7 +833,7 @@ BarWidget {
     readonly property bool tooltipHovered: statusHit.containsMouse
     visible: !!root.statusMessage
     text: root.operationBusy ? "…" : "!"
-    color: root.operationBusy ? root.foreground : Color.accent
+    color: root.operationBusy ? root.foreground : Commons.Color.accent
     font.pixelSize: Style.font.caption
     font.bold: true
     x: Math.min(root.width - width, strip.x + strip.width + Style.space(2))

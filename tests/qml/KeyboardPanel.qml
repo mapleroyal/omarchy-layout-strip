@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import qs.Commons
+import qs.Commons as Commons
 
 // The suite exercises real QtQuick input on an offscreen Window. Only the
 // Wayland layer-shell container is replaced; popup coordination is preserved.
@@ -19,8 +20,8 @@ QtObject {
     width: root.contentWidth
     height: root.contentHeight
     visible: root.open
-    color: Color.popups.background
-    Rectangle { anchors.fill: parent; color: Color.popups.background }
+    color: Commons.Color.popups.background
+    Rectangle { anchors.fill: parent; color: Commons.Color.popups.background }
     Item {
       id: holder
       anchors.fill: parent

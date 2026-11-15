@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 KeyboardPanel {
@@ -78,7 +79,7 @@ KeyboardPanel {
               leftPadding: Style.space(8)
               topPadding: option.index > 0 ? Style.space(6) : 0
               text: option.modelData.header || ""
-              color: Util.alpha(Color.popups.text, 0.6)
+              color: Util.alpha(Commons.Color.popups.text, 0.6)
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
             }
@@ -87,7 +88,7 @@ KeyboardPanel {
               width: parent.width
               height: Style.space(32)
               radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, Style.space(4)) : 0
-              color: controller.menuCursor === option.index ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+              color: controller.menuCursor === option.index ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
               Image {
                 id: memberIcon
                 visible: option.modelData.action === "member"
@@ -108,7 +109,7 @@ KeyboardPanel {
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 text: (option.modelData.checked === undefined ? "" : option.modelData.checked ? "●  " : "○  ") + option.modelData.label
-                color: Color.popups.text
+                color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
               }
@@ -136,7 +137,7 @@ KeyboardPanel {
                 Text {
                   anchors.centerIn: parent
                   text: "×"
-                  color: Color.popups.text
+                  color: Commons.Color.popups.text
                   font.pixelSize: Style.font.body
                 }
                 MouseArea {

@@ -1,9 +1,11 @@
 # Native tape bridge
 
-This source targets Hyprland 0.57.1. Workspace/layout and window state use the
-current public accessors. Addressed operations accept a numbered workspace ID
-or its exact `addressable_name` string; the latter preserves special workspace
-identity now that those workspaces expose `id = nil` to Lua. `info()` advertises
+This source supports Hyprland 0.56.2 and 0.57.1. The compile-time adapter uses
+each version's public workspace/layout and window-state API. On 0.56, addressed
+operations preserve exact signed workspace IDs, including negative named and
+special IDs. On 0.57, they accept a numbered workspace ID or its exact
+`addressable_name` string because special workspaces expose `id = nil` to Lua.
+Both builds also accept the compositor's exact addressable name and advertise
 `workspaceKeys=true`. No names are converted into invented numeric IDs, and
 the workspace must still be the displayed workspace of the supplied monitor.
 
@@ -214,6 +216,8 @@ The durable installation lives at `~/.local/share/hypr-tape/`:
 tape.cpp
 Reorder.hpp                        # pure reorder and camera policy
 BarPressGuard.hpp                  # scoped inhibitor lease and strip bounds
+HyprlandCompat.hpp                 # public API selection for 0.56 and 0.57
+WorkspaceKey.hpp                   # exact signed or named workspace matching
 build.sh
 active.lua                         # selected path/version/Git hash
 builds/<unique-build>/tape.so        # immutable build path

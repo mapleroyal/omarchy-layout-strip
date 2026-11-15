@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 import "HostAdapter.js" as HostAdapter
@@ -105,8 +106,8 @@ Item {
     // tile corners modest so wide columns remain rounded rectangles.
     radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, Style.space(4)) : 0
     readonly property real strongAlpha: Math.min(0.65, Math.max(0.3, Style.selectedFillAlpha * 1.5))
-    color: controller.indicationMode === "tiles" ? Util.alpha(Style.selectedStateColor(controller.foreground, Color.accent), tile.focused ? strongAlpha : strongAlpha * 0.25) : (tile.focused ? Style.selectedFillFor(controller.foreground, Color.accent) : "transparent")
-    borderSpec: tile.focused ? Border.controlSpec("selected", controller.foreground, Color.accent) : Border.none()
+    color: controller.indicationMode === "tiles" ? Util.alpha(Style.selectedStateColor(controller.foreground, Commons.Color.accent), tile.focused ? strongAlpha : strongAlpha * 0.25) : (tile.focused ? Style.selectedFillFor(controller.foreground, Commons.Color.accent) : "transparent")
+    borderSpec: tile.focused ? Border.controlSpec("selected", controller.foreground, Commons.Color.accent) : Border.none()
     Behavior on color {
       ColorAnimation {
         duration: 120
@@ -167,7 +168,7 @@ Item {
     y: Style.space(2)
     width: Style.space(7)
     height: Style.space(6)
-    color: Color.bar.background
+    color: Commons.Color.bar.background
     border.color: controller.foreground
     border.width: Math.max(1, Style.space(1))
     Accessible.name: "Floating window"
@@ -180,7 +181,7 @@ Item {
     height: Style.space(2)
     y: parent.height - height - Style.space(2)
     radius: Style.cornerRadius > 0 ? Math.min(width, height) / 2 : 0
-    color: Color.accent
+    color: Commons.Color.accent
     opacity: 0.9
   }
   MouseArea {

@@ -1,10 +1,18 @@
 // A narrow Lua bridge to Hyprland's public scrolling-layout API.
 // No function hooks, private members, focus changes, or independent animations.
 #include <hyprland/src/plugins/PluginAPI.hpp>
+#if __has_include(<hyprland/src/workspace/HLWorkspace.hpp>)
 #include <hyprland/src/workspace/HLWorkspace.hpp>
+#else
+#include <hyprland/src/desktop/Workspace.hpp>
+#endif
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/ViewState.hpp>
+#if __has_include(<hyprland/src/desktop/view/window/Window.hpp>)
 #include <hyprland/src/desktop/view/window/Window.hpp>
+#else
+#include <hyprland/src/desktop/view/Window.hpp>
+#endif
 #include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
@@ -34,7 +42,7 @@
 #include "Reorder.hpp"
 #include "BarPressGuard.hpp"
 #include "BarRegionRegistry.hpp"
-#include "WorkspaceKey.hpp"
+#include "HyprlandCompat.hpp"
 
 static HANDLE              g_handle = nullptr;
 static CHyprSignalListener g_beforeDrop;
@@ -97,10 +105,10 @@ struct SDragOrigin {
 static std::optional<SDragOrigin>          g_dragOrigin;
 
 static Layout::Tiled::CScrollingAlgorithm* tapeForWorkspace(PHLWORKSPACE workspace) {
-    if (!valid(workspace) || !workspace->space())
+    if (!valid(workspace) || !TapeCompat::space(workspace))
         return nullptr;
 
-    const auto algorithm = workspace->space()->algorithm();
+    const auto algorithm = TapeCompat::space(workspace)->algorithm();
     if (!algorithm || !algorithm->tiledAlgo())
         return nullptr;
 
@@ -113,7 +121,7 @@ static bool cameraFullscreenSafe(PHLWORKSPACE workspace) {
     // Check every FS member, including offscreen ones: hasFullscreen() defaults
     // to covering windows and would change its answer halfway through a swipe.
     for (const auto& window : Desktop::viewState()->windows()) {
-        if (!window || !window->mapped() || window->m_workspace != workspace ||
+        if (!window || !TapeCompat::mapped(window) || window->m_workspace != workspace ||
             Fullscreen::controller()->getFullscreenModes(window).internal == Fullscreen::FSMODE_NONE)
             continue;
         if (Fullscreen::controller()->getFullscreenHandlerName(window) != Fullscreen::FULLSCREEN_HANDLER_SCROLLING)
@@ -132,11 +140,11 @@ static Layout::Tiled::CScrollingAlgorithm* currentTape() {
         return nullptr;
 
     const auto workspace = monitor->m_activeSpecialWorkspace ? monitor->m_activeSpecialWorkspace : monitor->m_activeWorkspace;
-    if (!valid(workspace) || !workspace->space())
+    if (!valid(workspace) || !TapeCompat::space(workspace))
         return nullptr;
 
     const auto window = focus->window();
-    if (window && (!window->mapped() || window->isFloating() || window->m_workspace != workspace))
+    if (window && (!TapeCompat::mapped(window) || TapeCompat::floating(window) || window->m_workspace != workspace))
         return nullptr;
 
     if (!cameraFullscreenSafe(workspace))
@@ -191,7 +199,7 @@ static void guardBarPress(IPointer::SButtonEvent event) {
         return;
     const auto cursor = g_pInputManager->getMouseCoordsInternal();
     for (const auto& layer : Desktop::viewState()->layers()) {
-        if (!layer->mapped() || layer->resource() != pointerSurface ||
+        if (!TapeCompat::mapped(layer) || layer->resource() != pointerSurface ||
             (layer->m_namespace != "omarchy-bar" && layer->m_namespace != "omarchy-keyboard-panel" &&
              layer->m_namespace != "omarchy-keyboard-panel-dismiss"))
             continue;
@@ -205,7 +213,7 @@ static void guardBarPress(IPointer::SButtonEvent event) {
         // offscreen logical box may extend across monitors, so protect its own
         // workspace, after authenticating the clicked strip above.
         const auto focused = Desktop::focusState()->window();
-        if (!focused || !focused->mapped() || focused->isFloating())
+        if (!focused || !TapeCompat::mapped(focused) || TapeCompat::floating(focused))
             return;
         const auto workspace = focused->m_workspace;
         const auto focusedMonitor = valid(workspace) ? workspace->m_monitor.lock() : nullptr;
@@ -243,7 +251,7 @@ static void rememberLeadingDrop(IPointer::SButtonEvent event) {
         g_dragOrigin.reset();
         const auto cursor = g_pInputManager->getMouseCoordsInternal();
         const auto window = Desktop::viewState()->hitTest().windowAt(cursor, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
-        if (!window || window->isFloating() || !window->mapped())
+        if (!window || TapeCompat::floating(window) || !TapeCompat::mapped(window))
             return;
 
         const auto target    = window->layoutTarget();
@@ -273,7 +281,7 @@ static void rememberLeadingDrop(IPointer::SButtonEvent event) {
 
     const auto target = drag->target();
     const auto window = target ? target->window() : nullptr;
-    if (!window || target != origin->target || !window->mapped() || !target->floating() || Desktop::focusState()->window() != window)
+    if (!window || target != origin->target || !TapeCompat::mapped(window) || !target->floating() || Desktop::focusState()->window() != window)
         return;
 
     const auto workspace = target->workspace();
@@ -304,7 +312,7 @@ static void rememberLeadingDrop(IPointer::SButtonEvent event) {
 }
 
 static void finishLeadingDrop(PHLWINDOW window) {
-    if (!g_pendingLeadingDrop || !window || window->isFloating())
+    if (!g_pendingLeadingDrop || !window || TapeCompat::floating(window))
         return;
 
     const auto pending = *g_pendingLeadingDrop;
@@ -369,11 +377,11 @@ static PHLMONITOR monitorNamed(std::string_view name) {
 }
 
 static bool workspaceMatches(lua_State* lua, int index, const PHLWORKSPACE& workspace) {
-    return valid(workspace) && TapeWorkspaceKey::matches(lua, index, workspace->numberedID(), workspace->addressableName());
+    return valid(workspace) && TapeCompat::workspaceMatches(lua, index, workspace);
 }
 
 static Layout::Tiled::CScrollingAlgorithm* addressedTape(lua_State* lua, int workspaceIndex, int monitorIndex) {
-    if (!TapeWorkspaceKey::valid(lua, workspaceIndex) || lua_type(lua, monitorIndex) != LUA_TSTRING)
+    if (!TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, workspaceIndex) || lua_type(lua, monitorIndex) != LUA_TSTRING)
         return nullptr;
     const auto monitor = monitorNamed(stringArgument(lua, monitorIndex));
     if (!monitor)
@@ -435,13 +443,13 @@ static TapeReorder::Box reorderBox(const CBox& box) {
 static int resizeColumn(lua_State* lua) {
     finishReleasedBarPress();
     if (lua_gettop(lua) != 4 || lua_type(lua, 1) != LUA_TSTRING || lua_type(lua, 2) != LUA_TNUMBER ||
-        !TapeWorkspaceKey::valid(lua, 3) || lua_type(lua, 4) != LUA_TSTRING)
+        !TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, 3) || lua_type(lua, 4) != LUA_TSTRING)
         return result(lua, "resize_column expects address, width fraction, workspace ID or addressable name, monitor name");
     const double requestedWidth = lua_tonumber(lua, 2);
     if (!std::isfinite(requestedWidth) || requestedWidth < 0.05 || requestedWidth > 1)
         return result(lua, "column width must be between 0.05 and 1");
     const auto window = windowAtAddress(stringArgument(lua, 1));
-    if (!window || !window->mapped() || window->isHidden() || window->isFloating() || !valid(window->m_workspace))
+    if (!window || !TapeCompat::mapped(window) || window->isHidden() || TapeCompat::floating(window) || !valid(window->m_workspace))
         return result(lua, "the window is no longer a visible tiled column");
     const auto workspace = window->m_workspace;
     const auto monitor = workspace->m_monitor.lock();
@@ -474,7 +482,7 @@ static int resizeColumn(lua_State* lua) {
         static const auto fullscreenOnOne = CConfigValue<Config::INTEGER>("scrolling:fullscreen_on_one_column");
         std::optional<size_t> focusedIndex;
         const auto focused = Desktop::focusState()->window();
-        const auto focusedData = focused && focused->m_workspace == workspace && !focused->isFloating()
+        const auto focusedData = focused && focused->m_workspace == workspace && !TapeCompat::floating(focused)
             ? tape->dataFor(focused->layoutTarget()) : nullptr;
         const auto focusedColumn = focusedData ? focusedData->column.lock() : nullptr;
         const auto focusedPosition = focusedColumn ? data->idx(focusedColumn) : -1;
@@ -518,7 +526,7 @@ static int resizeColumn(lua_State* lua) {
 static int reorder(lua_State* lua) {
     finishReleasedBarPress();
     if (lua_gettop(lua) != 5 || lua_type(lua, 1) != LUA_TSTRING || lua_type(lua, 2) != LUA_TSTRING ||
-        lua_type(lua, 3) != LUA_TSTRING || !TapeWorkspaceKey::valid(lua, 4) || lua_type(lua, 5) != LUA_TSTRING)
+        lua_type(lua, 3) != LUA_TSTRING || !TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, 4) || lua_type(lua, 5) != LUA_TSTRING)
         return result(lua, "reorder expects source address, target address, before/after, workspace ID or addressable name, monitor name");
 
     const auto side = stringArgument(lua, 3);
@@ -528,7 +536,7 @@ static int reorder(lua_State* lua) {
     const auto sourceWindow = windowAtAddress(stringArgument(lua, 1));
     const auto targetWindow = windowAtAddress(stringArgument(lua, 2));
     const auto usableWindow = [](const PHLWINDOW& window) {
-        return window && window->mapped() && !window->isHidden() && !window->isFloating() && valid(window->m_workspace);
+        return window && TapeCompat::mapped(window) && !window->isHidden() && !TapeCompat::floating(window) && valid(window->m_workspace);
     };
     if (!usableWindow(sourceWindow) || !usableWindow(targetWindow))
         return result(lua, "the source or target is no longer a visible tiled window");
@@ -572,7 +580,7 @@ static int reorder(lua_State* lua) {
     const double offsetBefore = data->controller->getOffset();
     std::optional<size_t> focusedIndex;
     const auto focused = Desktop::focusState()->window();
-    if (focused && focused->m_workspace == workspace && !focused->isFloating()) {
+    if (focused && focused->m_workspace == workspace && !TapeCompat::floating(focused)) {
         const auto focusedData = tape->dataFor(focused->layoutTarget());
         const auto focusedColumn = focusedData ? focusedData->column.lock() : nullptr;
         const auto index = focusedColumn ? data->idx(focusedColumn) : -1;
@@ -733,7 +741,7 @@ static int panImpl(lua_State* lua, bool direct) {
     finishReleasedBarPress();
     const int args = lua_gettop(lua);
     if ((args != 1 && args != 2 && args != 4) || lua_type(lua, 1) != LUA_TNUMBER ||
-        (args >= 2 && lua_type(lua, 2) != LUA_TBOOLEAN) || (args == 4 && (!TapeWorkspaceKey::valid(lua, 3) || lua_type(lua, 4) != LUA_TSTRING)))
+        (args >= 2 && lua_type(lua, 2) != LUA_TBOOLEAN) || (args == 4 && (!TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, 3) || lua_type(lua, 4) != LUA_TSTRING)))
         return result(lua, "pan expects delta, optional exact boolean, and optional workspace ID or addressable name + monitor name");
 
     const double delta = lua_tonumber(lua, 1);
@@ -801,7 +809,7 @@ static int panDirect(lua_State* lua) {
 static int snapshot(lua_State* lua) {
     finishReleasedBarPress();
     const int args = lua_gettop(lua);
-    if (args != 0 && (args != 2 || !TapeWorkspaceKey::valid(lua, 1) || lua_type(lua, 2) != LUA_TSTRING))
+    if (args != 0 && (args != 2 || !TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, 1) || lua_type(lua, 2) != LUA_TSTRING))
         return result(lua, "snapshot expects no arguments or a workspace ID or addressable name and monitor name");
 
     const auto tape = args == 2 ? addressedTape(lua, 1, 2) : currentTape();
@@ -830,7 +838,7 @@ static int snapshot(lua_State* lua) {
             for (const auto& targetData : sampleColumn->targetDatas) {
                 const auto target = targetData->target.lock();
                 const auto window = target ? target->window() : nullptr;
-                if (!window || !window->mapped() || window->isHidden())
+                if (!window || !TapeCompat::mapped(window) || window->isHidden())
                     continue;
                 const auto goal = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
                 const auto current = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);

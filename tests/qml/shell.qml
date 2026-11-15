@@ -3,6 +3,7 @@ import QtTest 1.2
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import "LayoutStrip" as LayoutStrip
 
 ShellRoot {
@@ -129,7 +130,7 @@ ShellRoot {
     property string position: "bottom"
     property bool vertical: false
     property int barSize: 26
-    property color barForeground: Color.foreground
+    property color barForeground: Commons.Color.foreground
     property string fontFamily: Style.font.family
     property var shell: fakeShell
     property var moduleSlots: [leftSlot, centerSlot, hostSlot]
@@ -182,11 +183,11 @@ ShellRoot {
     anchors { bottom: true; left: true }
     implicitWidth: 496
     implicitHeight: 60
-    color: Color.bar.background
+    color: Commons.Color.bar.background
     Item {
       id: canvas
       anchors.fill: parent
-      Rectangle { anchors.fill:parent; color:Color.bar.background; z:-100 }
+      Rectangle { anchors.fill:parent; color:Commons.Color.bar.background; z:-100 }
       Item { id:leftSlot; x:8; width:10; height:26; property string moduleName:"left"; property string region:"left"; property var activeItem:leftSlot }
       Item { id:centerSlot; x:panel.width/2-10; width:20; height:26; property string moduleName:"clock"; property string region:"center"; property var activeItem:centerSlot }
       Item { id:parkingPool; visible:false; width:220; height:26 }
@@ -201,7 +202,7 @@ ShellRoot {
         readonly property Item widgetHolder: holder
         width:widget ? widget.implicitWidth : 0
         height:26
-        Rectangle { anchors.fill: parent; z: -100; color: Color.bar.background }
+        Rectangle { anchors.fill: parent; z: -100; color: Commons.Color.bar.background }
         Loader {
           id: loader
           parent: harness.pooledHost ? widgetHost : (harness.hostPlaced ? hostSlot : parkingPool)
