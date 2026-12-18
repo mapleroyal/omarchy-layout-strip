@@ -9,8 +9,10 @@ with multiple windows; the icon follows the active or last-used member. Click
 the badge for a top-to-bottom member list, click a row to focus that window, or
 use its × control to close it. Counts above nine show `9+`, with the exact count
 in the tooltip. Switching members preserves the same tile and popup anchor.
-Click to focus, drag to reorder, and middle-click a window item to close it;
-app save prompts are honored. Right-click a tile to cycle its column's width
+Click to focus, drag to reorder, and middle-click to close. Keep the pointer
+still to close successive apps as they move into the same slot. The last slot
+stays empty. Leave the strip to restore normal tile widths and centering.
+The strip waits for each app to close, including any save prompt. Right-click a tile to cycle its column's width
 through half, two-thirds, full, then half again without changing focus or moving
 the pointer. The visible layout stays anchored where its new width permits.
 Scroll up or down over a tile to center it without resizing. A stack stays

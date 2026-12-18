@@ -97,3 +97,12 @@ assert.equal(model.wheelStep(0, 0, 0, 120, false, true, 48), -48);
 assert.equal(model.wheelStep(0, 0, 0, -120, false, true, 48), 48);
 assert.equal(model.wheelStep(0, 0, 0, 120, true, true, 48), 48);
 console.log(`Layout model contracts passed (${cases} insertion cases plus widths/scrolling)`);
+
+// Confirmed removals keep slot geometry. A new/reordered column invalidates
+// it. Changing a stack representative leaves the column identity intact.
+assert.equal(model.keepsCloseOrder(columns, [columns[0], columns[3]]), true);
+assert.equal(model.keepsCloseOrder(columns, columns.slice(1)), true);
+assert.equal(model.keepsCloseOrder(columns, [columns[2], columns[0]]), false);
+assert.equal(model.keepsCloseOrder(columns, [{address: '0x5'}]), false);
+assert.equal(model.keepsCloseOrder(
+  [{columnId: 'stack', address: '0x1'}], [{columnId: 'stack', address: '0x2'}]), true);

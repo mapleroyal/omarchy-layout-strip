@@ -12,6 +12,7 @@ Item {
   required property Item strip
   required property Item viewport
   objectName: "layoutTile"
+  required property int index
   required property string columnJson
   // Preserve nested members as plain immutable JS values: ListModel otherwise
   // converts arrays/objects to nested roles that can change under a pointer grab.
@@ -22,7 +23,7 @@ Item {
     + (memberCount > 1 ? " · " + memberCount + " windows in this column" : "")
     + (modelData.floating ? " · Floating" : "")
     + (controller.statusMessage ? " · " + controller.statusMessage : "")
-  width: controller.tileWidth(modelData)
+  width: controller.tileWidth(modelData, index)
   height: controller.barSize
   readonly property bool focused: modelData.focused === true
   opacity: controller.dragging && Model.columnKey(controller.dragColumn) === Model.columnKey(modelData) ? 0.25 : 1
@@ -78,7 +79,7 @@ Item {
     if (button === Qt.LeftButton)
       controller.focusColumn(column);
     else if (button === Qt.MiddleButton)
-      controller.closeColumn(column);
+      controller.middleClose(column);
     else if (button === Qt.RightButton)
       controller.cycleColumnWidth(column);
   }

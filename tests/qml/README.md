@@ -23,18 +23,20 @@ assertions covering input, geometry, appearance, drag/drop, resize,
 forwarded hitboxes, stable delegate identity, popup anchoring, metadata during
 a press or glide, stale-data recovery, focus visibility, busy feedback, and
 latest-only focus queueing. Middle-click coverage includes release timing,
-the clicked address, popup forwarding, busy and
-resize suppression, and middle input during/after a cancelled drag.
+the clicked address, popup forwarding, busy and resize suppression, and
+middle input during and after a cancelled drag. Stationary clicks test
+unequal tile widths, focus changes, duplicate requests, failed requests,
+trailing blank space, overflow, workspace changes and pointer exit timing.
 Right-click coverage includes release timing, the addressed width-cycle action,
 clipped tiles, popup forwarding, busy/resize suppression, and drag cancellation.
-Tile wheel coverage checks forward/reverse Super+O actions, addressed context,
+Tile wheel coverage checks both directions of the center action, addressed context,
 fine wheel and trackpad accumulation, inverted mouse delivery, and suppression
 during busy actions, resizing, or a held mouse button. Horizontal tile scrolling
 and vertical arrow scrolling continue to browse strip overflow.
 The captured Wayland mouse event with both 120 angle units and 15 pixel units
-must perform one cycle; fine hybrid angles still accumulate, while pixel-only
+must issue one request. Fine hybrid angles still accumulate, while pixel-only
 gestures retain their threshold and overflow scrolling remains continuous.
-Shrinking a tile keeps the stationary pointer's cycle on its original address;
+Shrinking a tile keeps the stationary pointer's action on its original address;
 moving the pointer selects a new target.
 Drag/drop coverage also checks that both insertion boundaries around every
 source hide the marker, that moving elsewhere restores it, and that dropping

@@ -24,8 +24,12 @@ position—which columns are visible—not a thumbnail or recording device.
   its column into view. Right-click an icon to cycle its column's width through
   half, two-thirds, full, then half again, keeping keyboard focus and the pointer
   in place. A visible active column stays fully in view as it grows or shrinks;
-  resizing a background column preserves the visible layout. Middle-click an icon to
-  close its window without first focusing it; apps can show their usual unsaved-work prompt.
+  resizing a background column preserves the visible layout.
+- Middle-click to close an app without focusing it. After the app closes, the
+  next tile on the right takes its place under the pointer. Keep clicking to
+  close successive apps. The last slot stays empty so an extra click is harmless.
+  Move off the strip to restore normal widths and centering. A save prompt
+  leaves the original target in place. Extra clicks never queue future closes.
 - Drag an icon to reorder whole columns; release outside or right-click during
   the drag to cancel. Hovering near the strip ends scrolls only the strip.
 - Click a stack badge to open its app list in top-to-bottom window order.

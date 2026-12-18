@@ -66,6 +66,11 @@ BarWidget {
   signal actionRequested(var command)
   property int scrollDirection: 0
   property double lastFrame: 0
+  // Hold the original hit boxes during a run of middle clicks. Each
+  // confirmed removal advances the row by one slot, even for mixed widths.
+  property var closeSlots: null
+  property string closingAddress: ""
+  property bool revealAfterClose: false
   property string wheelCycleTarget: ""
   property int wheelEvents: 0
   property var lastWheel: null
@@ -93,11 +98,11 @@ BarWidget {
   readonly property bool arrowsShown: !compactStrip && (overflow || stripHover.hovered || menuOpen || dragging || resizing)
   readonly property bool canReorder: snapshot.reorderAvailable === true && !operationBusy && !backendStale &&
     columns.filter(function(column) { return !column.floating; }).length > 1
-  readonly property real contentInset: Math.max(0, (viewportWidth - naturalWidth) / 2)
+  readonly property real contentInset: closeSlots ? closeSlots.inset : Math.max(0, (viewportWidth - naturalWidth) / 2)
   readonly property var menuItems: buildMenuItems()
   readonly property real naturalWidth: {
     var total = 0;
-    for (var i = 0; i < columns.length; i++) total += tileWidth(columns[i]);
+    for (var i = 0; i < columns.length; i++) total += tileWidth(columns[i], i);
     return total + Math.max(0, columns.length - 1) * itemGap;
   }
   readonly property real capacity: Math.max(0, geometryGap * 0.85)
@@ -126,7 +131,9 @@ BarWidget {
       HostAdapter.needsInputRepair(root.inputSnapshot, root.monitorName)
   }
 
-  function tileWidth(column) {
+  function tileWidth(column, index) {
+    if (closeSlots && index >= 0 && index < closeSlots.widths.length)
+      return closeSlots.widths[index];
     var factor = Model.sizeFactor(column.size);
     // Include the inset outside the scaled visual width so painted tiles have
     // exactly 1:1.5:2 widths, rather than scaling only their inner icon area.
@@ -208,6 +215,15 @@ BarWidget {
     if (signature === lastSnapshot) return;
     var changedWorkspace = data.workspaceId !== lastWorkspace;
     var changedFocus = data.activeAddress !== lastFocused;
+    if (closeSlots) {
+      if (changedWorkspace || !data.columns.length || !Model.keepsCloseOrder(columns, data.columns)) {
+        endCloseSlots();
+      } else {
+        if (changedFocus) revealAfterClose = true;
+        if (closingAddress && !data.columns.some(function(c) { return Model.containsAddress(c, closingAddress); }))
+          closingAddress = "";
+      }
+    }
     var selectedMember = menuKind === "stack" && menuItems[menuCursor] ? menuItems[menuCursor].address : "";
     if (menuOpen && (changedWorkspace || (menuKind === "stack" && !data.columns.some(function(column) {
       return Model.columnKey(column) === menuColumnId && Model.members(column).length > 1;
@@ -240,11 +256,13 @@ BarWidget {
     invalidateInputState();
     queryError = String(error || "Layout data is unavailable");
     backendStale = true;
+    endCloseSlots();
     if (menuKind === "stack") close();
   }
   function onBackendActionFinished(result) {
     actionBusy = false;
     actionError = result && result.ok === false ? String(result.error || "Window action failed") : "";
+    if (actionError) endCloseSlots();
     var pending = pendingFocus;
     pendingFocus = null;
     if (!backendEnabled && pending && pending[pending.indexOf("--workspace") + 1] === String(snapshot.workspaceId) &&
@@ -265,6 +283,7 @@ BarWidget {
       actionError = "Another window action is still finishing";
       return;
     }
+    if (command[1] !== "close") endCloseSlots();
     actionError = "";
     stateEpoch++;
     deferredSnapshot = null;
@@ -281,6 +300,32 @@ BarWidget {
     clearWheelAnchor();
     close();
     runAction([helper, "focus", column.address, "--workspace", String(snapshot.workspaceId), "--monitor", monitorName]);
+  }
+
+  function endCloseSlots() {
+    if (!closeSlots) return;
+    closeSlots = null;
+    closingAddress = "";
+    reconcileOffset();
+    if (revealAfterClose) revealFocused();
+    revealAfterClose = false;
+  }
+
+  function middleClose(column) {
+    if (dragging || resizing || operationBusy || backendStale || !column ||
+        !Model.validAddress(column.address) || !columns.some(function(c) {
+          return Model.containsAddress(c, column.address);
+        })) return;
+    // A close RPC requests a normal application close. It may be delayed or
+    // cancelled by a save prompt. Never queue clicks for an unseen successor.
+    if (closingAddress === column.address) return;
+    if (!closeSlots) {
+      glide.stop();
+      scrollGoal = scrollOffset;
+      closeSlots = {inset: contentInset, widths: columns.map(function(c) { return tileWidth(c); })};
+    }
+    closingAddress = column.address;
+    closeColumn(column);
   }
 
   function closeColumn(column) {
@@ -344,6 +389,7 @@ BarWidget {
 
   function beginDrag(column, point) {
     if (!canReorder || !column || column.floating || resizing || menuOpen) return false;
+    endCloseSlots();
     clearWheelAnchor();
     glide.stop();
     scrollDirection = 0;
@@ -399,6 +445,7 @@ BarWidget {
 
   function beginResize() {
     if (dragging || operationBusy) return;
+    endCloseSlots();
     clearWheelAnchor();
     close();
     glide.stop();
@@ -431,6 +478,7 @@ BarWidget {
     return null;
   }
   function reconcileOffset() {
+    if (closeSlots) return;
     var current = Model.clampOffset(scrollOffset, naturalWidth, viewportWidth);
     var goal = Model.clampOffset(scrollGoal, naturalWidth, viewportWidth);
     if (glide.running) {
@@ -439,6 +487,7 @@ BarWidget {
     } else if (Math.abs(current - scrollOffset) > 0.01) setOffset(current, false);
   }
   function viewportChanged() {
+    endCloseSlots();
     var focused = focusedExtent();
     if (!viewportUpdatePending) {
       preserveVisibleFocus = !!focused && previousViewportWidth > 0 &&
@@ -456,7 +505,7 @@ BarWidget {
   }
   function stopGlide() { glide.stop(); }
   function revealFocused() {
-    if (dragging || resizing || operationBusy) return;
+    if (closeSlots || dragging || resizing || operationBusy) return;
     var start = 0;
     for (var i = 0; i < columns.length; i++) {
       var width = tileWidth(columns[i]);
@@ -469,6 +518,7 @@ BarWidget {
   }
 
   function setOffset(value, animate) {
+    endCloseSlots();
     var next = Model.clampOffset(value, naturalWidth, viewportWidth);
     scrollGoal = next;
     glide.stop();
@@ -515,6 +565,7 @@ BarWidget {
   }
 
   function scrollWheel(event) {
+    endCloseSlots();
     if (resizing) { event.accepted = true; return; }
     if (!overflow) { event.accepted = true; return; }
     var delta = Model.wheelStep(event.pixelDelta.x, event.pixelDelta.y,
@@ -526,6 +577,7 @@ BarWidget {
   }
 
   function openMenu(anchor) {
+    endCloseSlots();
     if (dragging || resizing) return;
     clearWheelAnchor();
     scrollDirection = 0;
@@ -537,6 +589,7 @@ BarWidget {
   }
 
   function openStack(anchor, column) {
+    endCloseSlots();
     if (dragging || resizing || backendStale || Model.members(column).length < 2) return;
     var key = Model.columnKey(column);
     if (menuOpen && menuKind === "stack" && menuColumnId === key) { close(); return; }
@@ -648,7 +701,7 @@ BarWidget {
       if (tile && tile.hot) { hotTile = i; break; }
     }
     return JSON.stringify({gap: geometryGap, width: stripWidth, viewport: viewportWidth, hotTile:hotTile,
-      hovered:stripHover.hovered,
+      hovered:stripHover.hovered, closing:!!closeSlots,
       wheelEvents:wheelEvents,lastWheel:lastWheel,
       naturalWidth: naturalWidth, offset: scrollOffset, overflow: overflow, mode: arrowMode, indicationMode: indicationMode,
       menuOpen: menuOpen, menuKind: menuKind, dragging: dragging, resizing: resizing,
@@ -665,11 +718,11 @@ BarWidget {
   }
   onBackendServiceChanged: Qt.callLater(syncBackend)
   onBackendEnabledChanged: Qt.callLater(syncBackend)
-  onVisibleChanged: { Qt.callLater(syncBackend); requestRefresh(); }
-  onBarHiddenChanged: { refreshRegion(); requestRefresh(); }
+  onVisibleChanged: { if (!visible) endCloseSlots(); Qt.callLater(syncBackend); requestRefresh(); }
+  onBarHiddenChanged: { if (barHidden) endCloseSlots(); refreshRegion(); requestRefresh(); }
   onMeasuredInputChanged: Qt.callLater(measureGap)
   onDraggingChanged: if (!dragging) Qt.callLater(measureGap)
-  onMonitorNameChanged: { actionBusy = false; pendingFocus = null; refreshRegion(); cancelDrag(); finishResize(false); close(); stateEpoch++; requestRefresh(); }
+  onMonitorNameChanged: { endCloseSlots(); actionBusy = false; pendingFocus = null; refreshRegion(); cancelDrag(); finishResize(false); close(); stateEpoch++; requestRefresh(); }
   onBarChanged: Qt.callLater(measureGap)
   onViewportWidthChanged: viewportChanged()
   onStripWidthChanged: Qt.callLater(refreshRegion)
@@ -681,6 +734,14 @@ BarWidget {
     a: root.surface ? root.surface.contentItem : null
     b: strip
     onTransformChanged: Qt.callLater(root.refreshRegion)
+  }
+
+  // A brief excursion off the bar should not move the next target.
+  // There is no idle timeout while the pointer stays on the strip.
+  Timer {
+    interval: 160
+    running: !!root.closeSlots && !stripHover.hovered
+    onTriggered: root.endCloseSlots()
   }
 
   NumberAnimation { id: glide; target: root; property: "scrollOffset"; duration: 140; easing.type: Easing.OutCubic }

@@ -16,6 +16,19 @@ function containsAddress(column, address) {
   return members(column).some(function(member) { return member.address === address; });
 }
 
+// A new or reordered column starts a new layout. Plain removals and
+// updates to the active member of a stack preserve the remaining order.
+function keepsCloseOrder(previous, next) {
+  var i = 0;
+  for (var j = 0; j < next.length; j++) {
+    var key = columnKey(next[j]);
+    while (i < previous.length && columnKey(previous[i]) !== key) i++;
+    if (i === previous.length) return false;
+    i++;
+  }
+  return true;
+}
+
 function widthRatio(value) {
   var ratio = Number(value);
   return isFinite(ratio) && ratio > 0 ? Math.min(0.85, ratio) : 0.85;

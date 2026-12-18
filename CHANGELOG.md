@@ -1,5 +1,9 @@
 # Unreleased
 
+- Keep tile positions steady for repeated middle-click closes until the pointer leaves the strip.
+- Center columns at their current width on vertical wheel input and reveal the next column fully when browsing by wheel.
+- Highlight hovered tiles and support dragging tiled columns past floating windows.
+
 - Restore pointer input on pooled Omarchy bars by raising the widget's own slot branch above the bar drag handler; retain the legacy direct-Loader host.
 - Restore the strip's input region when an offscreen fullscreen column makes the visible bar click-through; retain normal fullscreen pass-through and host drag masks.
 - Keep a visible active column fully in view when right-click changes its width, while preserving background resize anchoring and keyboard focus.

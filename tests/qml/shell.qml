@@ -50,6 +50,17 @@ ShellRoot {
     for(var i=0;i<count;i++) columns.push({address:"0x"+(i+1).toString(16),class:["chatgpt","google-chrome","md.obsidian.Obsidian"][i%3],title:"Test app "+(i+1),size:["small","medium","large"][i%3],focused:i===focus});
     return {reorderAvailable:true,workspaceId:workspace||1,activeAddress:focus>=0?columns[focus].address:"",columns:columns};
   }
+  // Read actual rendered positions, including Row inset and viewport scrolling.
+  function tileLeft(address) {
+    return tileFor(address).mapToItem(widget.viewportItem,0,0).x;
+  }
+  function middleAtPointer(address) {
+    var count=requestedCommands.length;
+    events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
+    var command=requestedCommands[count];
+    check(requestedCommands.length===count+1 && command[1]==="close" && command[2]===address,
+      "Stationary middle click issues exactly one close for "+address);
+  }
   function stackSnapshot(representative, count, withFloat) {
     var result = snapshot(3, 0, 13);
     var members = [];
@@ -561,6 +572,10 @@ ShellRoot {
             requestedCommands[0][4]==="4" && requestedCommands[0][6]===widget.monitorName,
             "Middle click closes exactly the inactive clicked window in its current workspace");
           check(!widget.menuOpen && widget.snapshot.activeAddress==="0x2","Middle close neither focuses the window nor opens a menu");
+          firstTarget.triggerPress(Qt.MiddleButton);
+          check(requestedCommands.length===1,"Repeated close waits for the addressed app to disappear");
+          widget.onBackendActionFinished({ok:false,error:"Window refused close"});
+          check(!widget.closeSlots,"A failed request releases the held slots and allows retry");
           requestedCommands=[];
           firstTarget.triggerPress(Qt.MiddleButton);
           check(requestedCommands.length===1 && requestedCommands[0][1]==="close" && requestedCommands[0][2]==="0x1",
@@ -1086,6 +1101,108 @@ ShellRoot {
           events.mouseRelease(priorTile,Style.space(8),priorTile.height/2,Qt.LeftButton,Qt.NoModifier,1);
           check(requestedCommands.length===1 && widget.lastCommand[1]==="focus" && hostPresses===0,
             "Real left click remains addressed and bypasses host dragging after reclaim");
+          // The middle tile is wide and the next two tiles are narrower.
+          away();
+          panel.implicitWidth=1080;
+          widget.persistSetting("widthRatio",0.85);
+          widget.chooseIndication("tiles");
+          widget.applySnapshot(snapshot(5,2,16));
+          break;
+        case 57:
+          requestedCommands=[];
+          var wide=tileFor("0x3");
+          priorCenter=tileLeft("0x1");
+          priorWidth=tileLeft("0x2");
+          heldOffset=tileLeft("0x3");
+          pressPosition=wide.mapToItem(widget.viewportItem,wide.width-3,wide.height/2);
+          check(!widget.overflow && pressPosition.x<widget.viewportWidth &&
+            pressPosition.x-heldOffset>tileFor("0x4").width+widget.itemGap,
+            "Close starts near the wide tile's right edge beyond the narrower successor's normal width");
+          move(widget.viewportItem,pressPosition.x,pressPosition.y);
+          middleAtPointer("0x3");
+          test.interval=95;
+          var next=snapshot(5,3,16);
+          next.columns.splice(2,1);
+          widget.applySnapshot(next);
+          break;
+        case 58:
+          check(closeEnough(tileLeft("0x1"),priorCenter) && closeEnough(tileLeft("0x2"),priorWidth),
+            "Closing a focused middle tile leaves both left neighbors stationary");
+          check(closeEnough(tileLeft("0x4"),heldOffset) && tileLeft("0x4")+tileFor("0x4").width>pressPosition.x,
+            "The narrower successor fills the vacated slot through the original pointer position");
+          middleAtPointer("0x4");
+          var next=snapshot(5,4,16);
+          next.columns.splice(2,2);
+          widget.applySnapshot(next);
+          break;
+        case 59:
+          check(closeEnough(tileLeft("0x5"),heldOffset) && closeEnough(tileLeft("0x2"),priorWidth),
+            "A second removal preserves slot positions through focus changes");
+          middleAtPointer("0x5");
+          widget.applySnapshot(snapshot(2,1,16));
+          break;
+        case 60:
+          check(closeEnough(tileLeft("0x1"),priorCenter) && closeEnough(tileLeft("0x2"),priorWidth) &&
+            tileLeft("0x2")+tileFor("0x2").width<pressPosition.x,
+            "Closing the last right-hand tile leaves empty space under the stationary pointer");
+          events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
+          check(requestedCommands.length===3,"An extra middle click in the empty slot cannot close a left neighbor");
+          away();
+          test.interval=65;
+          break;
+        case 61:
+          check(closeEnough(tileLeft("0x1"),priorCenter),"A brief pointer exit does not recenter the survivors");
+          move(widget.viewportItem,pressPosition.x,pressPosition.y);
+          test.interval=220;
+          break;
+        case 62:
+          check(closeEnough(tileLeft("0x1"),priorCenter),"Returning before the debounce expires cancels the pending recenter");
+          away();
+          break;
+        case 63:
+          check(!widget.closeSlots,"The closing layout ends after a sustained exit");
+          break;
+        case 64:
+          check(closeEnough(tileLeft("0x1")+tileLeft("0x2")+tileFor("0x2").width,widget.viewportWidth),
+            "After leaving the strip, the remaining group centers in its viewport");
+          widget.applySnapshot(snapshot(12,10,17));
+          break;
+        case 65:
+          widget.setOffset(widget.maximumOffset,false);
+          check(widget.overflow && widget.maximumOffset>tileFor("0xb").width,
+            "Overflow close starts at the far-right scroll limit");
+          requestedCommands=[];
+          priorCenter=tileLeft("0xa");
+          heldOffset=tileLeft("0xb");
+          pressPosition=tileFor("0xb").mapToItem(widget.viewportItem,Style.space(12),widget.barSize/2);
+          move(widget.viewportItem,pressPosition.x,pressPosition.y);
+          middleAtPointer("0xb");
+          var next=snapshot(12,0,17);
+          next.columns.splice(10,1);
+          widget.applySnapshot(next);
+          break;
+        case 66:
+          check(closeEnough(tileLeft("0xa"),priorCenter) && closeEnough(tileLeft("0xc"),heldOffset),
+            "At the end of an overflowing strip neither new scroll bounds nor distant focus move the close target");
+          middleAtPointer("0xc");
+          widget.applySnapshot(snapshot(10,0,17));
+          break;
+        case 67:
+          check(closeEnough(tileLeft("0xa"),priorCenter),"Overflow retains an empty trailing slot until the pointer leaves");
+          away();
+          break;
+        case 68:
+          break;
+        case 69:
+          check(widget.scrollOffset>=0 && widget.scrollOffset<=widget.maximumOffset+0.6 &&
+            tileLeft("0xa")+tileFor("0xa").width>=widget.viewportWidth-0.6,
+            "Leaving overflow restores valid scroll bounds without trailing empty space");
+          var currentTile=tileFor("0x1");
+          pressPosition=currentTile.mapToItem(widget.viewportItem,currentTile.width/2,currentTile.height/2);
+          move(widget.viewportItem,pressPosition.x,pressPosition.y);
+          middleAtPointer("0x1");
+          widget.applySnapshot(snapshot(3,1,19));
+          check(!widget.closeSlots,"Workspace changes discard held close positions");
           finish();
           break;
         }

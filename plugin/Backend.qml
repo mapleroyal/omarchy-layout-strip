@@ -63,6 +63,8 @@ Item {
       // A reply already in flight must not re-authorize the previous viewport.
       invalidateInputState();
       requestRefresh(null);
+      // A confirmed close can expose the next middle-click target immediately.
+      if (name === "closewindow") flushRefresh();
     }
   }
   function updateRegion(widget) {
@@ -182,6 +184,7 @@ Item {
     busy = false;
     if (next && startAction(next)) return;
     requestRefresh(null);
+    if (context.action.kind === "close") flushRefresh();
     updateRegion(null);
   }
   function diagnostics() {
