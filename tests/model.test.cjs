@@ -107,28 +107,26 @@ assert.equal(model.keepsCloseOrder(columns, [{address: '0x5'}]), false);
 assert.equal(model.keepsCloseOrder(
   [{columnId: 'stack', address: '0x1'}], [{columnId: 'stack', address: '0x2'}]), true);
 
-// Starting at the far right of an overflowing row, the previous app
-// inherits the trailing slot. Once the row fits, stop at its center.
+// Both bounds of the last tile stay put all the way to a single app,
+// including the transition from overflowing to fitting in the viewport.
 for (const viewport of [85, 170, 310, 500]) {
   for (const start of [[40,40,40,40,40,40], [40,59,78,40,59,78], [78,40,78,59,40,40]]) {
     const gap=4, span=ws=>ws.reduce((sum,w)=>sum+w+gap,-gap);
     let slots={widths:start, inset:Math.max(0,(viewport-span(start))/2),
       offset:Math.max(0,span(start)-viewport)};
+    const right=slots.inset-slots.offset+span(start);
     for(let count=start.length-1; count>0; --count) {
-      const oldRight=slots.inset-slots.offset+span(slots.widths);
-      const oldLast=oldRight-slots.widths[count];
-      slots=model.closeAtEnd(slots,start.slice(0,count),slots.offset,viewport,gap);
-      const length=span(slots.widths), origin=slots.inset-slots.offset;
-      assert.equal(slots.widths.length,count);
-      assert.ok(origin+length/2<=viewport/2, 'the row cannot drift right of center');
-      if(length>viewport) assert.equal(origin+length,viewport);
-      if(count>1) assert.ok(origin+length-slots.widths[count-1]-gap<=oldLast,
-        'a single close cannot skip the previous app');
-      else assert.equal(origin+length/2,viewport/2);
+      slots=model.closeAtEnd(slots,count,slots.offset,gap);
+      assert.deepEqual(Array.from(slots.widths),start.slice(-count));
+      assert.equal(slots.inset-slots.offset+span(slots.widths),right);
+      assert.equal(slots.inset*slots.offset,0);
     }
   }
 }
-// Vacant right-hand slots from early closes must not inflate the strip.
-const held=model.closeAtEnd({widths:[40,59,78,40,59],inset:46}, [40,59],0,384,4);
+// Vacant right-hand slots from earlier closes must not inflate the strip.
+const held=model.closeAtEnd({widths:[40,59,78,40,59],inset:46}, 2,0,4);
 assert.equal(held.inset,90);
 assert.deepEqual(Array.from(held.widths),[59,78]);
+const last=model.closeAtEnd(held,1,held.offset,4);
+assert.equal(last.inset,153);
+assert.deepEqual(Array.from(last.widths),[78]);

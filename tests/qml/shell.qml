@@ -1149,13 +1149,12 @@ ShellRoot {
           break;
         case 61:
           priorCenter=tileLeft("0x1");
-          check(closeEnough(priorCenter+tileFor("0x1").width/2,widget.viewportWidth/2) &&
-            closeEnough(tileFor("0x1").width,widget.normalTileWidth(widget.columns[0])),
-            "The last app stops in the center when a whole slot would overshoot");
-          check(priorCenter+tileFor("0x1").width<pressPosition.x,
-            "The stationary pointer is clear once the centered row no longer reaches it");
-          events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
-          check(requestedCommands.length===4,"A click beyond the centered row cannot close another app");
+          check(closeEnough(priorCenter,heldOffset) &&
+            tileFor("0x1").width>widget.tileWidth(widget.columns[0]) &&
+            priorCenter+tileFor("0x1").width>pressPosition.x,
+            "The last narrow survivor retains the original wide middle slot through its far-right edge");
+          check(requestedCommands.length===4 && !!widget.closeSlots,
+            "The last app stays under the stationary pointer until another click or hover exit");
           away();
           test.interval=65;
           break;
@@ -1221,7 +1220,11 @@ ShellRoot {
         case 71:
           requestedCommands=[];
           var lastTile=tileFor("0x4");
-          pressPosition=lastTile.mapToItem(widget.viewportItem,Style.space(6),widget.barSize/2);
+          heldOffset=tileLeft("0x4");
+          priorWidth=lastTile.width;
+          pressPosition=lastTile.mapToItem(widget.viewportItem,lastTile.width-3,widget.barSize/2);
+          check(heldOffset>widget.viewportWidth/2 && pressPosition.x<widget.viewportWidth,
+            "The trailing slot starts entirely to the right of the viewport center");
           move(widget.viewportItem,pressPosition.x,pressPosition.y);
           middleAtPointer("0x4");
           var even=snapshot(3,2,20);
@@ -1229,18 +1232,32 @@ ShellRoot {
           widget.applySnapshot(even);
           break;
         case 72:
-          check(closeEnough(tileLeft("0x1")+tileLeft("0x3")+tileFor("0x3").width,widget.viewportWidth),
-            "Starting at the right end of a short row immediately recenters without overshooting");
+          check(closeEnough(tileLeft("0x3"),heldOffset),
+            "Closing the rightmost app advances its predecessor into the same slot");
           middleAtPointer("0x3");
           var even=snapshot(2,1,20);
           even.columns.forEach(function(c) { c.size="small"; });
           widget.applySnapshot(even);
           break;
         case 73:
-          check(tileLeft("0x2")+tileFor("0x2").width<pressPosition.x,
-            "The shrinking row eventually falls short of the pointer");
+          check(closeEnough(tileLeft("0x2"),heldOffset) && tileLeft("0x1")>widget.viewportWidth/2,
+            "The whole remaining row can move past center without losing the stationary close target");
+          middleAtPointer("0x2");
+          widget.applySnapshot(snapshot(1,0,20));
+          break;
+        case 74:
+          check(closeEnough(tileLeft("0x1"),heldOffset) && closeEnough(tileFor("0x1").width,priorWidth),
+            "The final app occupies the original rightmost slot at the same width");
+          middleAtPointer("0x1");
+          widget.applySnapshot(snapshot(0,-1,20));
+          break;
+        case 75:
+          check(!widget.columns.length && !allTiles().length,
+            "Closing through the final app removes every visible tile");
           events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
-          check(requestedCommands.length===2,"An extra click outside the centered group closes nothing");
+          check(requestedCommands.length===4,
+            "An extra stationary click on the empty strip issues no further close");
+          away();
           finish();
           break;
         }

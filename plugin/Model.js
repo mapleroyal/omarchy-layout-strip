@@ -29,28 +29,13 @@ function keepsCloseOrder(previous, next) {
   return true;
 }
 
-// At the trailing end, keep the rightmost target in place while there
-// is still room to shift. Ignore slots vacated by earlier middle closes.
-function closeAtEnd(slots, natural, offset, viewport, gap) {
-  var n = natural.length;
-  var widths = slots.widths.slice(1, n + 1);
-  var span = (n - 1) * gap, normalSpan = span;
-  for (var i = 0; i < n; i++) {
-    span += widths[i];
-    normalSpan += natural[i];
-  }
-  var next = slots.inset - offset + slots.widths[0] + gap;
-  var right = next + span;
-  var centeredRight = (viewport + normalSpan) / 2;
-  // Resume natural widths once the centered row fits behind the old edge.
-  // Never expose a second predecessor inside the old last tile's hit box.
-  if (normalSpan <= viewport && (n === 1 || (centeredRight <= right &&
-      centeredRight - natural[n - 1] - gap <= right - widths[n - 1]))) {
-    return {widths: natural, inset: (viewport - normalSpan) / 2, offset: 0};
-  }
-  var room = viewport - span;
-  var origin = Math.min(next, room < 0 ? room : room / 2);
-  return {widths: widths, inset: Math.max(0, origin), offset: Math.max(0, -origin)};
+// Keep the last occupied slot fixed, even when the row now fits. Drop
+// the first slot so each survivor inherits the box just to its right.
+// Earlier middle closes may have left unused slots beyond the last app.
+function closeAtEnd(slots, remaining, offset, gap) {
+  var origin = slots.inset - offset + slots.widths[0] + gap;
+  return {widths: slots.widths.slice(1, remaining + 1),
+    inset: Math.max(0, origin), offset: Math.max(0, -origin)};
 }
 
 function widthRatio(value) {
