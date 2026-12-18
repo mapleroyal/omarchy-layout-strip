@@ -26,7 +26,7 @@ latest-only focus queueing. Middle-click coverage includes release timing,
 the clicked address, popup forwarding, busy and resize suppression, and
 middle input during and after a cancelled drag. Stationary clicks test
 unequal tile widths, focus changes, duplicate requests, failed requests,
-trailing blank space, overflow, workspace changes and pointer exit timing.
+right-end shifts, centering limits, overflow, workspace changes and pointer exit timing.
 Right-click coverage includes release timing, the addressed width-cycle action,
 clipped tiles, popup forwarding, busy/resize suppression, and drag cancellation.
 Tile wheel coverage checks both directions of the center action, addressed context,

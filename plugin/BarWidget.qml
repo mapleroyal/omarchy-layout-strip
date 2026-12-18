@@ -134,6 +134,10 @@ BarWidget {
   function tileWidth(column, index) {
     if (closeSlots && index >= 0 && index < closeSlots.widths.length)
       return closeSlots.widths[index];
+    return normalTileWidth(column);
+  }
+
+  function normalTileWidth(column) {
     var factor = Model.sizeFactor(column.size);
     // Include the inset outside the scaled visual width so painted tiles have
     // exactly 1:1.5:2 widths, rather than scaling only their inner icon area.
@@ -220,8 +224,19 @@ BarWidget {
         endCloseSlots();
       } else {
         if (changedFocus) revealAfterClose = true;
-        if (closingAddress && !data.columns.some(function(c) { return Model.containsAddress(c, closingAddress); }))
+        if (closingAddress && !data.columns.some(function(c) { return Model.containsAddress(c, closingAddress); })) {
+          // Only advance on a confirmed trailing column removal. Closing a
+          // stack member or moving focus leaves the column in its slot.
+          var last = columns[columns.length - 1];
+          if (data.columns.length === columns.length - 1 && Model.containsAddress(last, closingAddress) &&
+              Model.columnKey(last) !== Model.columnKey(data.columns[data.columns.length - 1])) {
+            closeSlots = Model.closeAtEnd(closeSlots, data.columns.map(normalTileWidth),
+              scrollOffset, viewportWidth, itemGap);
+            scrollOffset = closeSlots.offset;
+            scrollGoal = scrollOffset;
+          }
           closingAddress = "";
+        }
       }
     }
     var selectedMember = menuKind === "stack" && menuItems[menuCursor] ? menuItems[menuCursor].address : "";

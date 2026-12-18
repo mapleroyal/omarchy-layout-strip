@@ -1142,32 +1142,41 @@ ShellRoot {
           widget.applySnapshot(snapshot(2,1,16));
           break;
         case 60:
-          check(closeEnough(tileLeft("0x1"),priorCenter) && closeEnough(tileLeft("0x2"),priorWidth) &&
-            tileLeft("0x2")+tileFor("0x2").width<pressPosition.x,
-            "Closing the last right-hand tile leaves empty space under the stationary pointer");
+          check(closeEnough(tileLeft("0x1"),priorWidth) && closeEnough(tileLeft("0x2"),heldOffset),
+            "Closing the trailing tile after middle closes advances the previous app by one slot");
+          middleAtPointer("0x2");
+          widget.applySnapshot(snapshot(1,0,16));
+          break;
+        case 61:
+          priorCenter=tileLeft("0x1");
+          check(closeEnough(priorCenter+tileFor("0x1").width/2,widget.viewportWidth/2) &&
+            closeEnough(tileFor("0x1").width,widget.normalTileWidth(widget.columns[0])),
+            "The last app stops in the center when a whole slot would overshoot");
+          check(priorCenter+tileFor("0x1").width<pressPosition.x,
+            "The stationary pointer is clear once the centered row no longer reaches it");
           events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
-          check(requestedCommands.length===3,"An extra middle click in the empty slot cannot close a left neighbor");
+          check(requestedCommands.length===4,"A click beyond the centered row cannot close another app");
           away();
           test.interval=65;
           break;
-        case 61:
+        case 62:
           check(closeEnough(tileLeft("0x1"),priorCenter),"A brief pointer exit does not recenter the survivors");
           move(widget.viewportItem,pressPosition.x,pressPosition.y);
           test.interval=220;
           break;
-        case 62:
+        case 63:
           check(closeEnough(tileLeft("0x1"),priorCenter),"Returning before the debounce expires cancels the pending recenter");
           away();
           break;
-        case 63:
+        case 64:
           check(!widget.closeSlots,"The closing layout ends after a sustained exit");
           break;
-        case 64:
-          check(closeEnough(tileLeft("0x1")+tileLeft("0x2")+tileFor("0x2").width,widget.viewportWidth),
+        case 65:
+          check(closeEnough(tileLeft("0x1")*2+tileFor("0x1").width,widget.viewportWidth),
             "After leaving the strip, the remaining group centers in its viewport");
           widget.applySnapshot(snapshot(12,10,17));
           break;
-        case 65:
+        case 66:
           widget.setOffset(widget.maximumOffset,false);
           check(widget.overflow && widget.maximumOffset>tileFor("0xb").width,
             "Overflow close starts at the far-right scroll limit");
@@ -1181,28 +1190,57 @@ ShellRoot {
           next.columns.splice(10,1);
           widget.applySnapshot(next);
           break;
-        case 66:
+        case 67:
           check(closeEnough(tileLeft("0xa"),priorCenter) && closeEnough(tileLeft("0xc"),heldOffset),
             "At the end of an overflowing strip neither new scroll bounds nor distant focus move the close target");
           middleAtPointer("0xc");
           widget.applySnapshot(snapshot(10,0,17));
           break;
-        case 67:
-          check(closeEnough(tileLeft("0xa"),priorCenter),"Overflow retains an empty trailing slot until the pointer leaves");
+        case 68:
+          check(closeEnough(tileLeft("0xa"),heldOffset),"Scrolling back from the trailing end preserves the target while overflowing");
+          middleAtPointer("0xa");
+          widget.applySnapshot(snapshot(9,0,17));
           away();
           break;
-        case 68:
-          break;
         case 69:
+          break;
+        case 70:
           check(widget.scrollOffset>=0 && widget.scrollOffset<=widget.maximumOffset+0.6 &&
-            tileLeft("0xa")+tileFor("0xa").width>=widget.viewportWidth-0.6,
-            "Leaving overflow restores valid scroll bounds without trailing empty space");
+            tileLeft("0x1")>=-0.6,
+            "Leaving overflow restores valid scroll bounds and reveals the new focus");
           var currentTile=tileFor("0x1");
           pressPosition=currentTile.mapToItem(widget.viewportItem,currentTile.width/2,currentTile.height/2);
           move(widget.viewportItem,pressPosition.x,pressPosition.y);
           middleAtPointer("0x1");
           widget.applySnapshot(snapshot(3,1,19));
           check(!widget.closeSlots,"Workspace changes discard held close positions");
+          var even=snapshot(4,3,20);
+          even.columns.forEach(function(c) { c.size="small"; });
+          widget.applySnapshot(even);
+          break;
+        case 71:
+          requestedCommands=[];
+          var lastTile=tileFor("0x4");
+          pressPosition=lastTile.mapToItem(widget.viewportItem,Style.space(6),widget.barSize/2);
+          move(widget.viewportItem,pressPosition.x,pressPosition.y);
+          middleAtPointer("0x4");
+          var even=snapshot(3,2,20);
+          even.columns.forEach(function(c) { c.size="small"; });
+          widget.applySnapshot(even);
+          break;
+        case 72:
+          check(closeEnough(tileLeft("0x1")+tileLeft("0x3")+tileFor("0x3").width,widget.viewportWidth),
+            "Starting at the right end of a short row immediately recenters without overshooting");
+          middleAtPointer("0x3");
+          var even=snapshot(2,1,20);
+          even.columns.forEach(function(c) { c.size="small"; });
+          widget.applySnapshot(even);
+          break;
+        case 73:
+          check(tileLeft("0x2")+tileFor("0x2").width<pressPosition.x,
+            "The shrinking row eventually falls short of the pointer");
+          events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
+          check(requestedCommands.length===2,"An extra click outside the centered group closes nothing");
           finish();
           break;
         }

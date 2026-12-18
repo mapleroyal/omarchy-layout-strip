@@ -27,9 +27,10 @@ position—which columns are visible—not a thumbnail or recording device.
   resizing a background column preserves the visible layout.
 - Middle-click to close an app without focusing it. After the app closes, the
   next tile on the right takes its place under the pointer. Keep clicking to
-  close successive apps. The last slot stays empty so an extra click is harmless.
-  Move off the strip to restore normal widths and centering. A save prompt
-  leaves the original target in place. Extra clicks never queue future closes.
+  close successive apps. At the right end, the row shifts right by up to one
+  slot to bring the previous app under the pointer. It stops at center. Once
+  the row no longer reaches the pointer, extra clicks do nothing. Move off
+  the strip to restore normal spacing. Save prompts never queue future closes.
 - Drag an icon to reorder whole columns; release outside or right-click during
   the drag to cancel. Hovering near the strip ends scrolls only the strip.
 - Click a stack badge to open its app list in top-to-bottom window order.

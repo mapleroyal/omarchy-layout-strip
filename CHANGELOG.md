@@ -1,6 +1,6 @@
 # Unreleased
 
-- Keep tile positions steady for repeated middle-click closes until the pointer leaves the strip.
+- Keep middle-click targets steady and shift the row back toward center when closing from the right end.
 - Center columns at their current width on vertical wheel input and reveal the next column fully when browsing by wheel.
 - Highlight hovered tiles and support dragging tiled columns past floating windows.
 
