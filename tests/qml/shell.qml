@@ -66,7 +66,7 @@ ShellRoot {
     result.columns[2].floating = withFloat !== false;
     result.columns[2].size = "small";
     result.activeAddress = members[representative].address;
-    result.reorderAvailable = withFloat === false;
+    result.reorderAvailable = true;
     return result;
   }
   function childNamed(item, name) { return descendants(item, []).filter(function(child) { return child.objectName === name; })[0]; }
@@ -445,9 +445,16 @@ ShellRoot {
           check(allTiles().every(function(tile){var icon=tile.children.filter(function(child){return "sourceSize" in child;})[0];return icon.width===widget.iconSize && icon.height===widget.iconSize && closeEnough(icon.x,(tile.width-icon.width)/2) && closeEnough(icon.y,(tile.height-icon.height)/2);}),"Tile icons remain normalized and centered in both axes");
           var saved=writes[writes.length-1];
           check(saved.name==="user1.layout-strip" && saved.entry.indicationMode==="tiles" && saved.entry.arrowMode===widget.arrowMode,"Tiles selection persists while preserving arrow mode");
+          move(allTiles()[0], allTiles()[0].width/2, widget.barSize/2);
           preview("tiles-rounded.png",function(){Style.cornerRadius=0;});
           break;
         case 15:
+          var hovered = harness.surfaces()[0];
+          check(hovered.parent.hot && hovered.color.a > hovered.restingFill.a + 0.08, "Hover visibly brightens an inactive tile");
+          check(hovered.borderTop >= 1 && JSON.parse(widget.debugState()).hotTile === 0,
+            "Hover gives an inactive tile a visible outline and reports its index");
+          capture(hostSlot,"tile-hover");
+          away();
           check(harness.surfaces().every(function(surface){return surface.radius===0;}),"Zero-radius theme gives tiles square corners");
           preview("tiles-square.png",function(){widget.chooseIndication("underlines");});
           break;
@@ -480,7 +487,7 @@ ShellRoot {
           check(events.mouseWheel(first,first.width/2,first.height/2,Qt.NoButton,Qt.NoModifier,0,-120,1),"QTest tile wheel down delivered");
           check(requestedCommands.length===1 && widget.lastCommand[1]==="cycle_window" && widget.lastCommand[2]==="0x1" &&
             widget.lastCommand[4]==="4" && widget.lastCommand[6]===widget.monitorName && widget.lastCommand[8]==="1",
-            "Wheel down advances Super+O on the hovered tile even without overflow");
+            "Wheel down advances the centered size cycle on the hovered tile even without overflow");
           check(events.mouseWheel(first,first.width/2,first.height/2,Qt.NoButton,Qt.NoModifier,0,120,1),"QTest tile wheel up delivered");
           check(requestedCommands.length===2 && widget.lastCommand[8]==="-1" && closeEnough(widget.scrollOffset,heldOffset),
             "Wheel up reverses the window cycle without scrolling the strip");
@@ -576,6 +583,11 @@ ShellRoot {
           move(strip,strip.width/2,strip.height/2);
           break;
         case 20:
+          var activeSurface = harness.surfaces()[1];
+          check(activeSurface.parent.hot && activeSurface.color.a > activeSurface.restingFill.a + 0.08,
+            "Hover visibly brightens a focused tile in underline mode");
+          check(activeSurface.borderTop >= 1 && JSON.parse(widget.debugState()).hotTile === 1,
+            "The focused tile also displays a hover outline");
           check(rightArrow.visible && leftArrow.visible && !rightArrow.available && !leftArrow.available,"Hover reveals dim settings arrows with no scrolling available");
           check(closeEnough(widget.stripWidth,widget.capacity),"Hover arrows never change strip width");
           check(events.mouseClick(rightArrow,rightArrow.width/2,rightArrow.height/2,Qt.RightButton,Qt.NoModifier,1),"Right click dim arrow delivered");
@@ -860,6 +872,17 @@ ShellRoot {
           check(closeEnough(priorTile.width,tileFor("0x2").width),"Stack and singleton of equal column width occupy equal strip width");
           check(childNamed(tileFor("0x3"),"floatingMarker").visible && !childNamed(priorTile,"floatingMarker").visible,
             "Only floating windows receive the outlined window marker");
+          var floatingTile=tileFor("0x3");
+          check(widget.canReorder && !widget.beginDrag(floatingTile.modelData,Qt.point(0,0)),
+            "A floating app leaves tiled reordering available but cannot be dragged itself");
+          requestedCommands=[];
+          events.mousePress(priorTile,Style.space(8),priorTile.height/2,Qt.LeftButton,Qt.NoModifier,1);
+          var point=floatingTile.mapToItem(priorTile,2,floatingTile.height/2);
+          events.mouseMove(priorTile,point.x,point.y,1,Qt.LeftButton,Qt.NoModifier);
+          check(widget.dragging && named("dropMarker").visible && !priorTile.hot,"Mixed workspace drag shows marker and clears hover");
+          events.mouseRelease(priorTile,point.x,point.y,Qt.LeftButton,Qt.NoModifier,1);
+          check(requestedCommands.length===1 && widget.lastCommand[1]==="reorder" && widget.lastCommand[2]==="0xa" && widget.lastCommand[4]==="0x2" && widget.lastCommand[6]==="after",
+            "Drop beside a floating tile addresses the last tiled column");
           var mainTarget=fakeBar.clickTargets.filter(function(target){return target.objectName==="layoutTileTarget" && target.tileItem===priorTile;})[0];
           check(fakeBar.clickTargets.indexOf(badgeTarget(priorTile))>fakeBar.clickTargets.indexOf(mainTarget),"Stack badge forwarding outranks its containing tile");
           requestedCommands=[];

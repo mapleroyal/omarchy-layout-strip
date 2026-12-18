@@ -25,20 +25,24 @@ function widthRatio(value) {
 // in the preview row avoids changing the pointer's coordinates mid-drag.
 function dropTarget(columns, widths, gap, source, point) {
   if (columns.length < 2 || !isFinite(point)) return null;
-  var position = 0, boundary = columns.length, sourceIndex = -1;
+  // Floating tiles occupy visual space but have no native insertion index.
+  // Compare ranks among tiled columns only, retaining pixel positions for paint.
+  var tiled = [], position = 0, sourceIndex = -1, boundary = -1;
   for (var i = 0; i < columns.length; i++) {
-    if (containsAddress(columns[i], source)) sourceIndex = i;
-    if (boundary === columns.length && point < position + widths[i] / 2) boundary = i;
+    if (!columns[i].floating) {
+      if (containsAddress(columns[i], source)) sourceIndex = tiled.length;
+      if (boundary < 0 && point < position + widths[i] / 2) boundary = tiled.length;
+      tiled.push({address: columns[i].address, start: position, end: position + widths[i]});
+    }
     position += widths[i] + gap;
   }
-  if (sourceIndex < 0) return null;
-  var targetIndex = boundary < columns.length ? boundary : columns.length - 1;
-  var side = boundary < columns.length ? "before" : "after";
+  if (sourceIndex < 0 || tiled.length < 2) return null;
+  var after = boundary < 0;
+  if (after) boundary = tiled.length;
+  var target = tiled[after ? boundary - 1 : boundary];
   var changed = boundary !== sourceIndex && boundary !== sourceIndex + 1;
-  var marker = 0;
-  for (var j = 0; j < boundary; j++) marker += widths[j] + gap;
-  marker = boundary === 0 ? 0 : marker - gap / 2;
-  return {address: columns[targetIndex].address, side: side, changed: changed, position: marker, boundary: boundary};
+  var marker = after ? target.end + gap / 2 : Math.max(0, target.start - gap / 2);
+  return {address: target.address, side: after ? "after" : "before", changed: changed, position: marker, boundary: boundary};
 }
 
 function clampOffset(offset, contentWidth, viewportWidth) {

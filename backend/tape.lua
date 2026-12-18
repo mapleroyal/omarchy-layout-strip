@@ -132,6 +132,29 @@ function G.next(s, direction, edge, offset)
   return nil
 end
 
+-- A wheel step reveals the first column extending past the requested edge.
+-- Unlike a finger swipe, it never stops just to align an already visible app.
+function G.reveal(s, direction)
+  local left = direction == "l"
+  for step = 1, #s.columns do
+    local i = left and (#s.columns - step + 1) or step
+    local col = s.columns[i]
+    local target = left and col.start or col.finish - s.width
+    -- A native fullscreen column includes both outer gaps. Treat every
+    -- position covering the viewport as the same view, as G.stops does.
+    if col.fullscreen and col.size >= s.width then
+      if s.offset < col.start - EPS or s.offset > col.finish - s.width + EPS then
+        target = col.start + (col.size - s.width) / 2
+      else
+        target = s.offset
+      end
+    end
+    if (left and target < s.offset - EPS) or (not left and target > s.offset + EPS) then
+      return G.clamp(s, target), i
+    end
+  end
+end
+
 function G.half(s, index, direction)
   if not s.columns[index] then return nil end
   -- An endpoint rejection is a complete no-op, including size and focus.
@@ -343,7 +366,15 @@ function M.new(hl)
     -- Moving over a bar can change the active monitor while keyboard focus
     -- remains on the previous output. Only use the ordinary path when its
     -- camera is actually available; otherwise use the addressed view below.
-    if current and workspace_key(current) == workspace_key(workspace) and self.snapshot() then return self.browse(direction, false) end
+    if current and workspace_key(current) == workspace_key(workspace) then
+      local s = self.snapshot()
+      if s then
+        self.invalidate_workspace(s.workspace_id)
+        local offset, index = G.reveal(s, direction)
+        if not offset then return noop() end
+        return pan_to(s, offset, s.columns[index].window)
+      end
+    end
     self.invalidate_workspace(workspace_key(workspace))
     local before = self.snapshot(workspace_key(workspace), monitor_name)
     if not before then
@@ -351,7 +382,7 @@ function M.new(hl)
       if failed(result) then return result end
       return self.browse(direction, false)
     end
-    local offset, index = G.next(before, direction, false)
+    local offset, index = G.reveal(before, direction)
     if not offset then return noop() end
     local selected = before.columns[index].window
     local result = hl.dispatch(hl.dsp.focus({ window = selected }))
@@ -460,6 +491,23 @@ function M.new(hl)
       end
     end
     return { ok = false, error = "The selected scrolling column changed" }
+  end
+
+  -- Center the live column under the strip tile. Exact camera placement
+  -- also permits a margin beside the first or last column. No resize or focus.
+  function self.center(window, workspace_id, monitor_name)
+    local s = self.snapshot(workspace_id, monitor_name)
+    if not s then return {ok=false, error="Scrolling camera unavailable"} end
+    for _, col in ipairs(s.columns) do
+      if col.index == window.layout.column.index then
+        self.invalidate_workspace(workspace_id)
+        -- Move by whole logical pixels so fractional column edges round
+        -- the same way on both sides of the window after the pan.
+        local center = col.start + (col.size - s.width) / 2
+        return pan_to(s, s.offset + math.floor(center - s.offset + 0.5), nil, true)
+      end
+    end
+    return {ok=false, error="Column changed"}
   end
 
   function self.place_half(direction)

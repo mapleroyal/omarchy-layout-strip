@@ -40,7 +40,7 @@ def main(argv=None):
     cycle_width.add_argument('address')
     cycle_width.add_argument('--workspace', type=workspace_key, required=True)
     cycle_width.add_argument('--monitor', required=True)
-    cycle_window = commands.add_parser('cycle_window', help='cycle the addressed window through its Super+O states')
+    cycle_window = commands.add_parser('cycle_window', help='center the addressed window without resizing')
     cycle_window.add_argument('address')
     cycle_window.add_argument('--workspace', type=workspace_key, required=True)
     cycle_window.add_argument('--monitor', required=True)

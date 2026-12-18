@@ -83,8 +83,27 @@ tape = reset()
 hl.plugin.tape = nil
 assert(tape.browse_monitor("r", "screen-1").ok and current.id == 1, "native fallback targeted wrong output")
 tape = reset()
--- Same-output input delegates to the existing swipe policy exactly.
-local called
-tape.browse = function(direction, edge) called = {direction, edge}; return {ok=true,changed=false} end
-assert(tape.browse_monitor("l", "screen-2").ok and called[1] == "l" and called[2] == false)
-print("Monitor browsing: both directions, camera restoration, focus, clamped edges, invalid targets, errors and native fallback passed")
+-- When B already fits against the right edge, reveal C on one step
+-- instead of moving B to the left edge. Check both directions.
+local G = Tape.geometry
+local function reveal(widths, offset, direction, expected, index)
+  local s = G.build(widths, 1200, offset, false)
+  local goal, i = G.reveal(s, direction)
+  assert(i == index and (goal == expected or math.abs(goal - expected) < .001))
+end
+reveal({2/3,2/3,2/3}, 400, "r", 1200, 3)
+reveal({2/3,2/3,2/3}, 800, "l", 0, 1)
+reveal({.5,.5,.5}, 300, "l", 0, 1)
+reveal({.5,.5,.5}, 300, "r", 600, 3)
+reveal({.5,.5,.5}, 600, "r", nil, nil)
+reveal({.5,.5,.5}, 0, "l", nil, nil)
+reveal({.5,1,.5}, 0, "r", 600, 2)
+reveal({.5,.5,.5}, -300, "r", 0, 2)
+local covered = G.build({.5,1.01,.5},1200,606,false)
+covered.columns[2].fullscreen = true
+assert(G.reveal(covered, "r") == 1212 and G.reveal(covered, "l") == 0)
+-- The same-output path must actually apply this policy.
+for _, w in ipairs(windows[2]) do w.layout.column.width = .75 end
+active = windows[2][3]
+assert(tape.browse_monitor("r","screen-2").changed and offsets[2] == 1250)
+print("Wheel navigation passed for both outputs, mixed sizes, centered starts and edges")

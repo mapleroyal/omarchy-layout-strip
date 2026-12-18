@@ -91,7 +91,8 @@ BarWidget {
   readonly property bool compactStrip: capacity < (arrowSize + edgeWidth) * 2 + iconSize + itemPadding * 2
   readonly property real endSpace: compactStrip ? edgeWidth : arrowSize + edgeWidth
   readonly property bool arrowsShown: !compactStrip && (overflow || stripHover.hovered || menuOpen || dragging || resizing)
-  readonly property bool canReorder: snapshot.reorderAvailable === true && columns.length > 1 && !operationBusy && !backendStale
+  readonly property bool canReorder: snapshot.reorderAvailable === true && !operationBusy && !backendStale &&
+    columns.filter(function(column) { return !column.floating; }).length > 1
   readonly property real contentInset: Math.max(0, (viewportWidth - naturalWidth) / 2)
   readonly property var menuItems: buildMenuItems()
   readonly property real naturalWidth: {
@@ -196,7 +197,7 @@ BarWidget {
     if (dragging || resizing) {
       var sameWorkspace = data.workspaceId === snapshot.workspaceId;
       var sourceExists = !dragging || data.columns.some(function(column) {
-        return Model.columnKey(column) === Model.columnKey(dragColumn) && Model.containsAddress(column, dragColumn.address);
+        return !column.floating && Model.columnKey(column) === Model.columnKey(dragColumn) && Model.containsAddress(column, dragColumn.address);
       });
       if (sameWorkspace && sourceExists) { deferredSnapshot = data; return; }
       deferredSnapshot = null;
@@ -342,7 +343,7 @@ BarWidget {
   }
 
   function beginDrag(column, point) {
-    if (!canReorder || resizing || menuOpen) return false;
+    if (!canReorder || !column || column.floating || resizing || menuOpen) return false;
     clearWheelAnchor();
     glide.stop();
     scrollDirection = 0;
@@ -499,8 +500,8 @@ BarWidget {
       clearWheelAnchor();
     var anchored = columns.find(function(item) { return Model.containsAddress(item, wheelAnchorAddress); });
     if (!anchored) clearWheelAnchor();
-    // Cycling a stack member can split it into its own floating tile. Keep the
-    // original window selected even when its representative or column changes.
+    // A width change or focus update can change the representative of a stack.
+    // Keep the same addressed member through a wheel sequence.
     column = anchored ? Object.assign({}, anchored, {address: wheelAnchorAddress}) : column;
     if (column) {
       // Width changes can move a neighboring tile under a stationary pointer.
@@ -641,7 +642,12 @@ BarWidget {
   }
 
   function debugState() {
-    return JSON.stringify({gap: geometryGap, width: stripWidth, viewport: viewportWidth,
+    var hotTile = -1;
+    for (var i = 0; i < tileRepeater.count; i++) {
+      var tile = tileRepeater.itemAt(i);
+      if (tile && tile.hot) { hotTile = i; break; }
+    }
+    return JSON.stringify({gap: geometryGap, width: stripWidth, viewport: viewportWidth, hotTile:hotTile,
       hovered:stripHover.hovered,
       wheelEvents:wheelEvents,lastWheel:lastWheel,
       naturalWidth: naturalWidth, offset: scrollOffset, overflow: overflow, mode: arrowMode, indicationMode: indicationMode,

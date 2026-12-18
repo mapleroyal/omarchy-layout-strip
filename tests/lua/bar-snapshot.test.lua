@@ -96,10 +96,9 @@ success(bar.focus(b.address,7,"portrait"))
 assert(calls[#calls].focus==b.address)
 success(bar.close(b.address,7,"portrait"))
 assert(calls[#calls].close=="address:"..b.address)
-function omarchy_cycle_window_width(target,direction)
-  assert(target==b and direction==1); return {ok=true}
-end
+function hl.dsp.window.center(args) return {center=args.window} end
 success(bar.cycle_window(b.address,7,"portrait",1))
+assert(calls[#calls].center==b)
 assert(not bar.cycle_width(b.address,7,"portrait"):find('"ok":true',1,true))
 assert(not bar.reorder(b.address,a.address,"before",7,"portrait"):find('"ok":true',1,true))
 

@@ -285,7 +285,8 @@ function M.new(hl, tape, finish_navigation)
       table.insert(buckets, position, bucket)
       last_position = position
     end
-    if #floating > 0 then result.reorderAvailable = false end
+    -- Floating placeholders have no native column. Only the source and
+    -- destination need to be tiled, as validated again in self.reorder.
     local records = {by_member = {}}
     workspace_columns[workspace_key(workspace)] = records
     for position, bucket in ipairs(buckets) do
@@ -467,17 +468,13 @@ function M.new(hl, tape, finish_navigation)
       if not workspace then return {ok=false,error=reason} end
       local window, window_error = find_column_window(workspace, address, true)
       if not window then return {ok=false,error=window_error} end
-      if type(omarchy_cycle_window_width) ~= "function" then
-        return {ok=false,error="The Super+O window cycle is unavailable"}
+      -- Keep the v2 RPC name and accept either wheel direction. Repeated
+      -- notches are idempotent and never enter the keyboard width cycle.
+      if window.fullscreen ~= 0 then return {ok=false,error="Leave fullscreen before centering"} end
+      if window.floating then
+        return hl.dispatch(hl.dsp.window.center({window=window}))
       end
-      -- Capture its logical strip position before the shared keyboard helper
-      -- removes the tiled column. The helper also preserves focus and cursor.
-      snapshot_data(monitor_name)
-      local result = omarchy_cycle_window_width(window, direction)
-      if type(result) == "table" and result.ok == true and result.changed ~= false then
-        tape.invalidate_workspace(workspace_id)
-      end
-      return result
+      return tape.center(window, workspace_id, monitor_name)
     end)
   end
 

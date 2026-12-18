@@ -27,6 +27,8 @@ Item {
   readonly property bool focused: modelData.focused === true
   opacity: controller.dragging && Model.columnKey(controller.dragColumn) === Model.columnKey(modelData) ? 0.25 : 1
   readonly property bool tooltipHovered: hit.containsMouse
+  HoverHandler { id: tileHover }
+  readonly property bool hot: tileHover.hovered && !controller.dragging && !controller.resizing && !controller.menuOpen
   readonly property bool interactive: forwardedHit.width > 0
   Item {
     id: forwardedHit
@@ -106,11 +108,20 @@ Item {
     // tile corners modest so wide columns remain rounded rectangles.
     radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, Style.space(4)) : 0
     readonly property real strongAlpha: Math.min(0.65, Math.max(0.3, Style.selectedFillAlpha * 1.5))
-    color: controller.indicationMode === "tiles" ? Util.alpha(Style.selectedStateColor(controller.foreground, Commons.Color.accent), tile.focused ? strongAlpha : strongAlpha * 0.25) : (tile.focused ? Style.selectedFillFor(controller.foreground, Commons.Color.accent) : "transparent")
-    borderSpec: tile.focused ? Border.controlSpec("selected", controller.foreground, Commons.Color.accent) : Border.none()
+    readonly property color restingFill: controller.indicationMode === "tiles"
+      ? Util.alpha(Style.selectedStateColor(controller.foreground, Commons.Color.accent), tile.focused ? strongAlpha : strongAlpha * 0.25)
+      : (tile.focused ? Style.selectedFillFor(controller.foreground, Commons.Color.accent) : "transparent")
+    // Layer the hover tint over the selection so the focused tile responds too.
+    color: tile.hot ? Qt.tint(restingFill, Util.alpha(Style.hoverStateColor(controller.foreground, Commons.Color.accent),
+      Math.max(0.20, Style.hoverFillAlpha))) : restingFill
+    // The bar's default hover border can be zero. Give the pointer its own
+    // accent outline, distinct from the persistent fill on the focused tile.
+    borderSpec: tile.hot ? Border.flat(Commons.Color.accent, Math.max(1, Style.space(1)))
+      : tile.focused ? Border.controlSpec("selected", controller.foreground, Commons.Color.accent) : Border.none()
     Behavior on color {
       ColorAnimation {
-        duration: 120
+        duration: Style.duration(100)
+        easing.type: Easing.OutCubic
       }
     }
   }

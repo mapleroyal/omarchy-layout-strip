@@ -41,6 +41,25 @@ assert.equal(model.dropTarget(columns.slice(0, 1), [30], gap, '0x1', 10), null);
 assert.equal(model.dropTarget(columns, widths, gap, '0xdead', 10), null);
 assert.equal(model.dropTarget(columns, widths, gap, '0x1', NaN), null);
 
+// Floating entries take up strip pixels without occupying an insertion slot.
+const mixed = columns.map((column, index) => ({...column, floating: index % 2 === 1}));
+assert.equal(model.dropTarget(mixed, widths, gap, '0x2', 0), null);
+assert.equal(model.dropTarget(mixed.slice(0, 2), widths, gap, '0x1', 100), null);
+const acrossFloat = model.dropTarget(mixed, widths, gap, '0x1', 62);
+assert.equal(acrossFloat.changed, false);
+assert.equal(acrossFloat.address, '0x3');
+assert.equal(acrossFloat.position, 80);
+const atEnd = model.dropTarget(mixed, widths, gap, '0x1', 180);
+assert.equal(atEnd.changed, true);
+assert.equal(atEnd.address, '0x3');
+assert.equal(atEnd.side, 'after');
+assert.equal(atEnd.position, 142);
+const atStart = model.dropTarget(mixed, widths, gap, '0x3', 0);
+assert.equal(atStart.address, '0x1');
+assert.equal(atStart.side, 'before');
+assert.equal(atStart.position, 0);
+assert.equal(atStart.changed, true);
+
 // The pressed member may cease to represent its column before drag starts.
 // It still owns the same source column; destinations use live representatives.
 const stacked = [

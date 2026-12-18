@@ -587,12 +587,12 @@ def check_window_collections():
     cases.append({'case': 'float_survives_full_reload_and_new_client'})
 
     focused = active()
-    cycle('cycle-b', via_bar=True)
-    assert active() == focused
-    cycle('cycle-b', via_bar=True)
-    cycle('cycle-b', via_bar=True)
-    assert not windows()['cycle-b']['floating']
-    cases.append({'case': 'strip_cycle_returns_reloaded_float_to_tiling_without_focus_change'})
+    original_size = windows()['cycle-b']['size']
+    for direction in (1, -1):
+        cycle('cycle-b', direction, via_bar=True)
+        assert active() == focused
+        assert windows()['cycle-b']['floating'] and windows()['cycle-b']['size'] == original_size
+    cases.append({'case': 'strip_centers_reloaded_float_without_focus_or_size_change'})
 
     # Start fresh for real native stack semantics and top-to-bottom membership.
     evaluate('return hl.dispatch(hl.dsp.focus({workspace="10"}))')

@@ -32,10 +32,10 @@ position—which columns are visible—not a thumbnail or recording device.
   Click a member to focus it, or use its close button to close that window.
   The column keeps its tile when focus changes between members, and remembers
   the last focused member when another column becomes active.
-- Scroll down over a tile to advance the custom Super+O cycle: original layout,
-  centered floating two-thirds width, half width, then restore. Scroll up reverses
-  the cycle. The floating window keeps its tile, and keyboard and wheel actions
-  share the same saved original state in the user's Hyprland bindings.
+- Scroll up or down over a tile to center the app at its current width.
+  Tiled apps stay in their columns. Left Super+O still creates a floating overlay.
+- Tilt the wheel left or right to bring the next clipped or offscreen column
+  fully into view. Hold for 240 ms to repeat, accelerating to 105 ms per step.
 - Scroll overflow horizontally with a wheel or trackpad, or vertically over
   blank space and arrows. The arrow menu switches between
   hover scrolling and click/hold scrolling.
@@ -51,8 +51,7 @@ Floating tiles remain available when another app opens or takes focus. A
 formerly tiled window keeps its remembered strip position; floats without a
 remembered column follow the tiled entries. Their presence does not depend on
 the optional Super+O helper retaining its restore state. Column resizing and
-reordering apply to tiled windows; reordering is paused while floating tiles
-are present.
+reordering apply to tiled windows. Dragging skips floating tiles.
 
 Tile interaction uses the pointer. The existing desktop keyboard and gesture
 navigation continues through the shared backend; vertical bars and a separate

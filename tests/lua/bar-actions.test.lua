@@ -143,21 +143,21 @@ assert(#invalidated == invalidation_count and active == windows[2])
 resize_reply = { ok = true, changed = false }
 assert(success(cycle.cycle_width("0x3", 1, "eDP-1")))
 assert(#invalidated == invalidation_count and active == windows[2])
--- Super+O scrolling shares the keyboard helper's addressed cycle state. A
--- floated column must remain a tile even after native column indices shift.
-local window_cycles, cycle_calls, cycle_invalidated = {}, {}, {}
-local cycle_reply = {ok=true}
+-- Wheel input centers tiled and floating windows without resizing either.
+local window_cycles = {}
 function omarchy_window_width_cycle_state(window) return window_cycles[window.address] end
-function omarchy_cycle_window_width(window, direction)
-  cycle_calls[#cycle_calls+1] = {window, direction}
-  assert(active == windows[2], "backend must not refocus before the shared cycle helper")
-  return cycle_reply
-end
+function hl.dsp.window.center(args) return {center=args.window.address} end
 function hl.dsp.focus(args) return {focus=args.window.address} end
 function hl.plugin.tape.info() return {ok=true,protocolVersion=2,reorder=true} end
+local centers = {}
 local window_cycle = Bar.new(hl, {
+  center = function(w, id, name)
+    assert(not w.floating and id == 1 and name == "eDP-1")
+    centers[#centers+1] = w
+    return {ok=true,changed=true}
+  end,
   available = function() return true end,
-  invalidate_workspace = function(id) cycle_invalidated[#cycle_invalidated+1] = id end,
+
   jump = function() error("Cycle-owned floating focus must not use tiled navigation") end,
 }, function(result) return result end)
 local function columns(reply)
@@ -170,10 +170,13 @@ local function columns(reply)
 end
 for _, direction in ipairs({1, -1}) do
   assert(success(window_cycle.cycle_window("0x1", 1, "eDP-1", direction)))
-  assert(cycle_calls[#cycle_calls][1] == windows[1] and cycle_calls[#cycle_calls][2] == direction)
+  assert(centers[#centers] == windows[1])
 end
 assert(success(window_cycle.cycle_window("0x1", 1, "eDP-1")))
-assert(cycle_calls[#cycle_calls][2] == 1 and #cycle_invalidated == 3)
+assert(#centers == 3 and centers[3] == windows[1])
+windows[1].fullscreen = 1
+failure(window_cycle.cycle_window("0x1", 1, "eDP-1"), "Leave fullscreen")
+windows[1].fullscreen = 0
 window_cycles["0x1"] = {stage=1,floating=false,layout={name="scrolling",column={index=0,width=0.5}}}
 windows[1].floating, windows[1].layout = true, nil
 windows[2].layout.column.index, windows[3].layout.column.index = 0, 1
@@ -181,9 +184,9 @@ local floated_snapshot = window_cycle.snapshot("eDP-1")
 local floated_columns = columns(floated_snapshot)
 assert(#floated_columns == 3 and floated_columns[1].address == "0x1" and floated_columns[1].size == "medium")
 assert(floated_columns[2].address == "0x2" and floated_columns[3].address == "0x3")
-assert(floated_snapshot:find('"reorderAvailable":false', 1, true))
+assert(floated_snapshot:find('"reorderAvailable":true', 1, true))
 assert(success(window_cycle.cycle_window("0x1", 1, "eDP-1", -1)))
-assert(cycle_calls[#cycle_calls][1] == windows[1] and cycle_calls[#cycle_calls][2] == -1)
+assert(dispatched[#dispatched].center == "0x1")
 window_cycles["0x1"].stage = 2
 assert(columns(window_cycle.snapshot("eDP-1"))[1].size == "small")
 assert(success(window_cycle.focus("0x1", 1, "eDP-1")))
@@ -191,9 +194,9 @@ assert(dispatched[#dispatched].focus == "0x1")
 assert(success(window_cycle.close("0x1", 1, "eDP-1")))
 assert(dispatched[#dispatched].close == "address:0x1")
 
--- A second cycle can save the same native index as an existing placeholder.
+-- A second keyboard cycle can save the same index as an existing placeholder.
 -- Its prior logical position keeps both floated tiles and the remaining tile.
-assert(success(window_cycle.cycle_window("0x2", 1, "eDP-1", 1)))
+assert(#columns(window_cycle.snapshot("eDP-1")) == 3)
 window_cycles["0x2"] = {stage=1,floating=false,layout={name="scrolling",column={index=0,width=0.5}}}
 windows[2].floating, windows[2].layout = true, nil
 windows[3].layout.column.index = 0
@@ -201,7 +204,7 @@ local multiple = columns(window_cycle.snapshot("eDP-1"))
 assert(#multiple == 3)
 for i=1,3 do assert(multiple[i].address == "0x" .. i and multiple[i].index == i-1) end
 
-local cycle_count, cycle_invalidation_count, dispatch_count = #cycle_calls, #cycle_invalidated, #dispatched
+local dispatch_count = #dispatched
 for _, direction in ipairs({0, 2, -2, "1", true}) do
   failure(window_cycle.cycle_window("0x1", 1, "eDP-1", direction), "Cycle direction")
 end
@@ -221,13 +224,7 @@ window_cycles["0x1"] = first_cycle
 first_cycle.floating = true
 assert(success(window_cycle.cycle_window("0x1", 1, "eDP-1")))
 first_cycle.floating = false
-assert(#cycle_calls == cycle_count + 2 and #cycle_invalidated == cycle_invalidation_count + 2 and #dispatched == dispatch_count + 2)
-cycle_invalidation_count = #cycle_invalidated
-cycle_reply = {ok=false,error="Window cycle failed"}
-failure(window_cycle.cycle_window("0x1", 1, "eDP-1"), "Window cycle failed")
-assert(#cycle_invalidated == cycle_invalidation_count)
-omarchy_cycle_window_width = nil
-failure(window_cycle.cycle_window("0x1", 1, "eDP-1"), "Super+O window cycle is unavailable")
+assert(#dispatched == dispatch_count + 4 and dispatched[#dispatched].center == "0x1")
 
 -- A lone floating cycle keeps its actual stage size, despite single-column
 -- fullscreen configuration. Presence does not depend on cycle bookkeeping.
