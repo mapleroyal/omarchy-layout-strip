@@ -1,7 +1,8 @@
 # Unreleased
 
 - Keep middle-click targets steady through the last app and recenter when the pointer leaves the strip.
-- Center columns at their current width on vertical wheel input and reveal the next column fully when browsing by wheel.
+- Scroll down to center and cycle widths, Super+right-drag to resize both edges, and scroll up to restore the view at the new width.
+- Reveal the next column fully when browsing by wheel.
 - Highlight hovered tiles and support dragging tiled columns past floating windows.
 
 - Restore pointer input on pooled Omarchy bars by raising the widget's own slot branch above the bar drag handler; retain the legacy direct-Loader host.

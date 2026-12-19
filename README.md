@@ -36,8 +36,14 @@ position—which columns are visible—not a thumbnail or recording device.
   Click a member to focus it, or use its close button to close that window.
   The column keeps its tile when focus changes between members, and remembers
   the last focused member when another column becomes active.
-- Scroll up or down over a tile to center the app at its current width.
-  Tiled apps stay in their columns. Left Super+O still creates a floating overlay.
+- Scroll down over a tile to center its column at its current width. Continue
+  down for half, two-thirds and the original width, skipping duplicate sizes.
+  Scroll up on that tile to return to the previous view at the chosen width.
+- While centered, hold Super and right-drag on either half of the app. Drag
+  away from the middle to widen both sides or inward to narrow them. The
+  column stays tiled and centered after release. Hyprland's automatic
+  full-width setting for a lone column still takes precedence. Left Super+O
+  keeps its separate floating overlay.
 - Tilt the wheel left or right to bring the next clipped or offscreen column
   fully into view. Hold for 240 ms to repeat, accelerating to 105 ms per step.
 - Scroll overflow horizontally with a wheel or trackpad, or vertically over

@@ -143,7 +143,7 @@ assert(#invalidated == invalidation_count and active == windows[2])
 resize_reply = { ok = true, changed = false }
 assert(success(cycle.cycle_width("0x3", 1, "eDP-1")))
 assert(#invalidated == invalidation_count and active == windows[2])
--- Wheel input centers tiled and floating windows without resizing either.
+-- Wheel input forwards the direction on tiled columns. Floats only recenter.
 local window_cycles = {}
 function omarchy_window_width_cycle_state(window) return window_cycles[window.address] end
 function hl.dsp.window.center(args) return {center=args.window.address} end
@@ -151,7 +151,8 @@ function hl.dsp.focus(args) return {focus=args.window.address} end
 function hl.plugin.tape.info() return {ok=true,protocolVersion=2,reorder=true} end
 local centers = {}
 local window_cycle = Bar.new(hl, {
-  center = function(w, id, name)
+  center = function(w, id, name, direction)
+    assert(direction == (#centers == 1 and -1 or 1))
     assert(not w.floating and id == 1 and name == "eDP-1")
     centers[#centers+1] = w
     return {ok=true,changed=true}

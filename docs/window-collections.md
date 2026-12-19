@@ -15,7 +15,7 @@ focus changes and whole-column moves. They are local to the running backend,
 not persistent identifiers across compositor configuration reloads.
 
 Window actions remain addressed to a specific member. In particular, successive
-wheel notches center the column without resizing it, and mouse presses retain
+wheel notches center and then resize the whole column, and mouse presses retain
 their initial window target if focus changes before release. The backend checks
 workspace, monitor and current window membership before dispatching an action.
 Column width changes and reordering require tiled windows. The strip skips

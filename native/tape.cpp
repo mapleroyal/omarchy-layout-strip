@@ -30,6 +30,7 @@
 #include <lua.hpp>
 #include <dlfcn.h>
 #include <linux/input-event-codes.h>
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -440,7 +441,139 @@ static TapeReorder::Box reorderBox(const CBox& box) {
     return {box.x, box.y, box.w, box.h};
 }
 
-static int resizeColumn(lua_State* lua) {
+// Only an explicit strip action opts a column into mirrored resizing. The
+// compositor still owns the mouse binding, grab, cursor and button release.
+using CenterColumn = Layout::Tiled::SColumnData;
+static std::unordered_map<std::string, WP<CenterColumn>> g_centered;
+static CHyprSignalListener g_resizeMotion, g_resizeReload;
+static wl_event_source* g_resizeIdle = nullptr;
+struct SCenterDrag {
+    WP<Layout::ITarget> target;
+    WP<CenterColumn> column;
+    double startX, startWidth, side, viewport;
+    double dx = 0;
+    bool resizing = false;
+    bool released = false;
+};
+static std::optional<SCenterDrag> g_centerDrag;
+
+static double centerOffset(const SP<CenterColumn>& column, double fraction) {
+    const auto data = column->scrollingData.lock();
+    const auto area = data->algorithm->usableArea();
+    const double viewport = data->algorithm->primaryViewportSize();
+    static const auto single = CConfigValue<Config::INTEGER>("scrolling:fullscreen_on_one_column");
+    if (data->columns.size() == 1 && *single)
+        return 0;
+    return data->controller->calculateStripStart(data->idx(column), area) + (fraction - 1) * viewport / 2;
+}
+
+static void applyColumnWidth(const SP<CenterColumn>& column, double width, double offset, bool direct) {
+    const auto data = column->scrollingData.lock();
+    auto& inhibitor = data->controller->getScrollInhibitor();
+    struct SRestoreInhibitor {
+        Layout::Tiled::SScrollInhibitor& target;
+        Layout::Tiled::SScrollInhibitor saved;
+        ~SRestoreInhibitor() { target = saved; }
+    } restore{inhibitor, inhibitor};
+    inhibitor.isInhibited = true;
+    inhibitor.offsetWhenInhibited = offset;
+    column->setColumnWidth(static_cast<float>(width));
+    data->controller->setOffset(offset);
+    data->recalculate(direct);
+}
+
+static SP<CenterColumn> centeredColumn(const SP<Layout::ITarget>& target) {
+    const auto workspace = target ? target->workspace() : nullptr;
+    const auto monitor = valid(workspace) ? workspace->m_monitor.lock() : nullptr;
+    if (!monitor || (monitor->m_activeSpecialWorkspace ? monitor->m_activeSpecialWorkspace : monitor->m_activeWorkspace) != workspace)
+        return nullptr;
+    const auto it = g_centered.find(monitor->m_name);
+    const auto col = it == g_centered.end() ? nullptr : it->second.lock();
+    const auto data = col ? col->scrollingData.lock() : nullptr;
+    if (!data || !data->controller || !data->algorithm || data->algorithm != tapeForWorkspace(workspace) ||
+        !col->has(target) || data->idx(col) < 0 || !data->controller->isPrimaryHorizontal() ||
+        data->controller->getScrollInhibitor().isInhibited || Fullscreen::controller()->hasFullscreen(workspace))
+        return nullptr;
+    return col;
+}
+
+static void updateCenterDrag() {
+    if (!g_centerDrag || !g_centerDrag->resizing)
+        return;
+    const auto col = centeredColumn(g_centerDrag->target.lock());
+    if (!col || col != g_centerDrag->column.lock())
+        return;
+    const auto data = col->scrollingData.lock();
+    if (data->algorithm->primaryViewportSize() != g_centerDrag->viewport)
+        return;
+    const double width = std::clamp(g_centerDrag->startWidth + 2 * g_centerDrag->side * g_centerDrag->dx / g_centerDrag->viewport, 0.05, 1.0);
+    applyColumnWidth(col, width, centerOffset(col, width), true);
+}
+
+static void resetCenterDrag() {
+    if (g_resizeIdle) {
+        wl_event_source_remove(g_resizeIdle);
+        g_resizeIdle = nullptr;
+    }
+    g_centerDrag.reset();
+}
+
+static void scheduleCenterDrag(bool released) {
+    // Coalesce motion after native one-edge fitting, including the release.
+    // Sample now so motion after release cannot change the final width.
+    g_centerDrag->dx = g_pInputManager->getMouseCoordsInternal().x - g_centerDrag->startX;
+    g_centerDrag->released = released;
+    if (!g_resizeIdle)
+        g_resizeIdle = wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, [](void*) {
+            g_resizeIdle = nullptr;
+            updateCenterDrag();
+            if (g_centerDrag && g_centerDrag->released)
+                g_centerDrag.reset();
+        }, nullptr);
+}
+
+static void centerDragButton(IPointer::SButtonEvent event) {
+    if (event.button != BTN_RIGHT)
+        return;
+    if (event.state == WL_POINTER_BUTTON_STATE_RELEASED) {
+        if (g_centerDrag && g_centerDrag->resizing)
+            scheduleCenterDrag(true);
+        else
+            resetCenterDrag();
+        return;
+    }
+    resetCenterDrag();
+    if (g_centered.empty())
+        return;
+    const auto cursor = g_pInputManager->getMouseCoordsInternal();
+    const auto window = Desktop::viewState()->hitTest().windowAt(cursor, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
+    const auto target = window ? window->layoutTarget() : nullptr;
+    const auto col = centeredColumn(target);
+    if (!col)
+        return;
+    const auto data = col->scrollingData.lock();
+    const auto area = data->algorithm->usableArea();
+    const auto viewport = data->algorithm->primaryViewportSize();
+    if (viewport > 0 && std::abs(data->controller->getOffset() - centerOffset(col, col->getColumnWidth())) <= 2)
+        g_centerDrag = SCenterDrag{target, col, cursor.x, col->getColumnWidth(), cursor.x < area.x + area.w / 2 ? -1. : 1., viewport};
+}
+
+static void centerDragMotion() {
+    if (!g_centerDrag || g_centerDrag->released)
+        return;
+    const auto& drag = g_layoutManager->dragController();
+    if (!drag || drag->mode() != MBIND_RESIZE || !drag->target() || drag->target() != g_centerDrag->target.lock())
+        return;
+    g_centerDrag->resizing = true;
+    scheduleCenterDrag(false);
+}
+
+static int editColumn(lua_State* lua, bool center) {
+    if (center && lua_gettop(lua) == 4 && lua_isnil(lua, 1) && lua_isnil(lua, 2) &&
+        TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, 3) && lua_type(lua, 4) == LUA_TSTRING) {
+        g_centered.erase(std::string(stringArgument(lua, 4)));
+        return result(lua);
+    }
     finishReleasedBarPress();
     if (lua_gettop(lua) != 4 || lua_type(lua, 1) != LUA_TSTRING || lua_type(lua, 2) != LUA_TNUMBER ||
         !TapeCompat::validWorkspaceKey<PHLWORKSPACE>(lua, 3) || lua_type(lua, 4) != LUA_TSTRING)
@@ -476,9 +609,14 @@ static int resizeColumn(lua_State* lua) {
     const auto area = tape->usableArea();
     const double viewport = tape->primaryViewportSize(), offsetBefore = data->controller->getOffset();
     const double widthBefore = column->getColumnWidth();
-    const bool changed = std::abs(requestedWidth - widthBefore) > 0.000001;
+    const double desired = center ? centerOffset(column, requestedWidth) : offsetBefore;
+    const bool changed = std::abs(requestedWidth - widthBefore) > 0.000001 || std::abs(desired - offsetBefore) > 0.5;
     bool anchorPreserved = true;
-    if (changed) {
+    if (center) {
+        if (changed)
+            applyColumnWidth(column, requestedWidth, desired, false);
+        g_centered[monitor->m_name] = column;
+    } else if (changed) {
         static const auto fullscreenOnOne = CConfigValue<Config::INTEGER>("scrolling:fullscreen_on_one_column");
         std::optional<size_t> focusedIndex;
         const auto focused = Desktop::focusState()->window();
@@ -502,16 +640,7 @@ static int resizeColumn(lua_State* lua) {
         }
         // Change only the addressed column and apply its camera compensation
         // in one native recalculation. No focus, pointer, or MRU action occurs.
-        struct SRestoreInhibitor {
-            Layout::Tiled::SScrollInhibitor& target;
-            Layout::Tiled::SScrollInhibitor saved;
-            ~SRestoreInhibitor() { target = saved; }
-        } restore{inhibitor, inhibitor};
-        inhibitor.isInhibited = true;
-        inhibitor.offsetWhenInhibited = plan.offset;
-        column->setColumnWidth(static_cast<float>(requestedWidth));
-        data->controller->setOffset(plan.offset);
-        data->recalculate();
+        applyColumnWidth(column, requestedWidth, plan.offset, false);
         anchorPreserved = plan.anchorPreserved;
     }
     result(lua);
@@ -522,6 +651,9 @@ static int resizeColumn(lua_State* lua) {
     numberField(lua, "offsetAfter", data->controller->getOffset());
     return 1;
 }
+
+static int resizeColumn(lua_State* lua) { return editColumn(lua, false); }
+static int centerColumn(lua_State* lua) { return editColumn(lua, true); }
 
 static int reorder(lua_State* lua) {
     finishReleasedBarPress();
@@ -898,6 +1030,7 @@ static int info(lua_State* lua) {
     numberField(lua, "protectedRegionCount", g_barRegions.count(BarClock::now()));
     boolField(lua, "reorder", true);
     boolField(lua, "addressedResize", true);
+    boolField(lua, "centeredResize", true);
     return 1;
 }
 
@@ -915,19 +1048,30 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     if (!HyprlandAPI::addLuaFunction(handle, "tape", "pan", pan) || !HyprlandAPI::addLuaFunction(handle, "tape", "pan_direct", panDirect) ||
         !HyprlandAPI::addLuaFunction(handle, "tape", "snapshot", snapshot) ||
         !HyprlandAPI::addLuaFunction(handle, "tape", "reorder", reorder) ||
+        !HyprlandAPI::addLuaFunction(handle, "tape", "center_column", centerColumn) ||
         !HyprlandAPI::addLuaFunction(handle, "tape", "resize_column", resizeColumn) ||
         !HyprlandAPI::addLuaFunction(handle, "tape", "protect_bar_region", protectBarRegion) ||
         !HyprlandAPI::addLuaFunction(handle, "tape", "info", info))
         throw std::runtime_error("native-tape: could not register hl.plugin.tape Lua API");
 
-    g_beforeDrop = Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo&) { rememberLeadingDrop(event); });
+    g_resizeReload = Event::bus()->m_events.config.reloaded.listen([]() {
+        resetCenterDrag();
+        g_centered.clear();
+    });
+    g_resizeMotion = Event::bus()->m_events.input.mouse.move.listen([](Vector2D, Event::SCallbackInfo&) { centerDragMotion(); });
+    g_beforeDrop = Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo&) { rememberLeadingDrop(event); centerDragButton(event); });
     g_afterDrop  = Event::bus()->m_events.window.floating.listen([](PHLWINDOW window) { finishLeadingDrop(window); });
     g_barPressListener = Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo&) { guardBarPress(event); });
 
-    return {"native-tape", "Public scrolling navigation and addressed column editing bridge for Lua", "local", "2.3"};
+    return {"native-tape", "Public scrolling navigation and addressed column editing bridge for Lua", "local", "2.4"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+    g_resizeMotion.reset();
+    g_resizeReload.reset();
+    resetCenterDrag();
+    g_centered.clear();
+    HyprlandAPI::removeLuaFunction(g_handle, "tape", "center_column");
     g_beforeDrop.reset();
     g_afterDrop.reset();
     g_barPressListener.reset();

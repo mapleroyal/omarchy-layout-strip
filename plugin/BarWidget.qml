@@ -71,6 +71,7 @@ BarWidget {
   property var closeSlots: null
   property string closingAddress: ""
   property bool revealAfterClose: false
+  property var pendingWheelSteps: []
   property string wheelCycleTarget: ""
   property int wheelEvents: 0
   property var lastWheel: null
@@ -172,6 +173,7 @@ BarWidget {
       registeredBackend = next;
       actionBusy = false;
       pendingFocus = null;
+      pendingWheelSteps = [];
       if (registeredBackend) registeredBackend.registerWidget(root);
     }
     if (registeredBackend) registeredBackend.updateRegion(root);
@@ -215,6 +217,10 @@ BarWidget {
     if (signature === lastSnapshot) return;
     var changedWorkspace = data.workspaceId !== lastWorkspace;
     var changedFocus = data.activeAddress !== lastFocused;
+    if (changedWorkspace) {
+      clearWheelAnchor();
+      pendingWheelSteps = [];
+    }
     if (closeSlots) {
       if (changedWorkspace || !data.columns.length || !Model.keepsCloseOrder(columns, data.columns)) {
         endCloseSlots();
@@ -266,6 +272,7 @@ BarWidget {
     invalidateInputState();
     queryError = String(error || "Layout data is unavailable");
     backendStale = true;
+    pendingWheelSteps = [];
     endCloseSlots();
     if (menuKind === "stack") close();
   }
@@ -273,6 +280,11 @@ BarWidget {
     actionBusy = false;
     actionError = result && result.ok === false ? String(result.error || "Window action failed") : "";
     if (actionError) endCloseSlots();
+    // The shared backend releases its busy flag after this callback returns.
+    if (pendingWheelSteps.length) {
+      if (result && result.ok) Qt.callLater(sendNextWheelStep);
+      else pendingWheelSteps = [];
+    }
     var pending = pendingFocus;
     pendingFocus = null;
     if (!backendEnabled && pending && pending[pending.indexOf("--workspace") + 1] === String(snapshot.workspaceId) &&
@@ -293,6 +305,7 @@ BarWidget {
       actionError = "Another window action is still finishing";
       return;
     }
+    if (command[1] !== "cycle_window") pendingWheelSteps = [];
     if (command[1] !== "close") endCloseSlots();
     actionError = "";
     stateEpoch++;
@@ -359,6 +372,23 @@ BarWidget {
       "--monitor", monitorName, "--direction", String(direction)]);
   }
 
+  function sameWheelTarget(address) {
+    return lastCommand[1] === "cycle_window" && lastCommand[2] === address &&
+      lastCommand[4] === String(snapshot.workspaceId) && lastCommand[6] === monitorName;
+  }
+
+  function sendNextWheelStep() {
+    if (!pendingWheelSteps.length) return;
+    var address = lastCommand[2];
+    if (operationBusy || backendStale || !visible || barHidden || dragging || resizing || menuOpen ||
+        !sameWheelTarget(address) ||
+        !columns.some(function(c) { return Model.containsAddress(c, address); })) {
+      pendingWheelSteps = [];
+      return;
+    }
+    cycleWindow({address:address}, pendingWheelSteps.shift());
+  }
+
   function tileWheel(column, event) {
     // Discrete window actions use wheel angles whenever supplied. Qt Wayland
     // can send both 120 angle units and a synthetic 15-pixel delta for one
@@ -373,7 +403,8 @@ BarWidget {
       return;
     }
     event.accepted = true;
-    if (dragging || resizing || operationBusy || backendStale || event.buttons || !column) {
+    if (dragging || resizing || backendStale || event.buttons || !column ||
+        (operationBusy && (!actionBusy || !sameWheelTarget(column.address)))) {
       wheelCycleDelta = 0;
       return;
     }
@@ -393,7 +424,15 @@ BarWidget {
     if (Math.abs(wheelCycleDelta) >= (pixels ? Style.space(60) : 120)) {
       var direction = wheelCycleDelta > 0 ? 1 : -1;
       wheelCycleDelta = 0;
-      cycleWindow(column, direction);
+      // Serialize rapid notches on this window only. Bound the backlog while
+      // retaining a final reversal even when a fast wheel floods the strip.
+      if (operationBusy || (pendingWheelSteps.length && sameWheelTarget(column.address))) {
+        if (pendingWheelSteps.length >= 6) pendingWheelSteps.shift();
+        pendingWheelSteps.push(direction);
+      } else {
+        pendingWheelSteps = [];
+        cycleWindow(column, direction);
+      }
     }
   }
 
@@ -732,7 +771,19 @@ BarWidget {
   onBarHiddenChanged: { if (barHidden) endCloseSlots(); refreshRegion(); requestRefresh(); }
   onMeasuredInputChanged: Qt.callLater(measureGap)
   onDraggingChanged: if (!dragging) Qt.callLater(measureGap)
-  onMonitorNameChanged: { endCloseSlots(); actionBusy = false; pendingFocus = null; refreshRegion(); cancelDrag(); finishResize(false); close(); stateEpoch++; requestRefresh(); }
+  onMonitorNameChanged: {
+    clearWheelAnchor();
+    pendingWheelSteps = [];
+    endCloseSlots();
+    actionBusy = false;
+    pendingFocus = null;
+    refreshRegion();
+    cancelDrag();
+    finishResize(false);
+    close();
+    stateEpoch++;
+    requestRefresh();
+  }
   onBarChanged: Qt.callLater(measureGap)
   onViewportWidthChanged: viewportChanged()
   onStripWidthChanged: Qt.callLater(refreshRegion)

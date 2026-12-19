@@ -187,16 +187,27 @@ end
 function M.new(hl)
   local self = {}
   local gesture
-  local generations = {}
+  local generations, centers = {}, {}
   local function current_workspace()
     return hl.get_active_special_workspace() or hl.get_active_workspace()
   end
   local function generation(workspace_id) return generations[workspace_id] or 0 end
+  local function clear_center(monitor, id)
+    centers[monitor] = nil
+    local native = hl.plugin and hl.plugin.tape
+    if native and native.center_column then native.center_column(nil, nil, id, monitor) end
+  end
+  local function supersede_repairs(workspace_id)
+    if workspace_id then generations[workspace_id] = generation(workspace_id) + 1 end
+    if gesture and gesture.initial and gesture.initial.workspace_id == workspace_id then gesture = nil end
+  end
   function self.invalidate_workspace(workspace_id)
     local workspace = not workspace_id and current_workspace() or nil
     workspace_id = workspace_id or (workspace and workspace_key(workspace))
-    if workspace_id then generations[workspace_id] = generation(workspace_id) + 1 end
-    if gesture and gesture.initial and gesture.initial.workspace_id == workspace_id then gesture = nil end
+    for monitor, session in pairs(centers) do
+      if session.id == workspace_id then clear_center(monitor, workspace_id) end
+    end
+    supersede_repairs(workspace_id)
   end
   local function displayed_workspace(workspace_id, monitor_name)
     for _, monitor in ipairs(hl.get_monitors()) do
@@ -493,21 +504,68 @@ function M.new(hl)
     return { ok = false, error = "The selected scrolling column changed" }
   end
 
-  -- Center the live column under the strip tile. Exact camera placement
-  -- also permits a margin beside the first or last column. No resize or focus.
-  function self.center(window, workspace_id, monitor_name)
+  -- A drag can leave any custom width. Keep the entry width as the third
+  -- choice and skip duplicate stops (including the usual 0.667 preset).
+  local function next_center_width(width, original)
+    local function same(a, b) return math.abs(a - b) < 0.0005 end
+    if same(width, 0.5) then return same(original, 2/3) and original or 2/3 end
+    if same(width, 2/3) and not same(original, 2/3) then return original end
+    return 0.5
+  end
+
+  function self.center(window, workspace_id, monitor_name, direction)
     local s = self.snapshot(workspace_id, monitor_name)
     if not s then return {ok=false, error="Scrolling camera unavailable"} end
-    for _, col in ipairs(s.columns) do
-      if col.index == window.layout.column.index then
-        self.invalidate_workspace(workspace_id)
-        -- Move by whole logical pixels so fractional column edges round
-        -- the same way on both sides of the window after the pan.
-        local center = col.start + (col.size - s.width) / 2
-        return pan_to(s, s.offset + math.floor(center - s.offset + 0.5), nil, true)
-      end
+    local col
+    for _, candidate in ipairs(s.columns) do
+      if candidate.index == window.layout.column.index then col = candidate; break end
     end
-    return {ok=false, error="Column changed"}
+    if not col then return {ok=false, error="Column changed"} end
+    -- Hyprland forces a single column to fill this workspace. Do not
+    -- silently change its stored width while that preference masks edits.
+    if #s.columns == 1 and hl.get_config("scrolling.fullscreen_on_one_column") then return noop() end
+    local session = centers[monitor_name]
+    local center = col.start + (col.size - s.width) / 2
+    if session then
+      -- Focus can change the representative of a stack during a drag.
+      local member
+      for _, w in ipairs(col.windows) do
+        if (w.stable_id or w.address) == session.key then member = w; break end
+      end
+      if not member or session.id ~= workspace_id or session.viewport ~= s.width or
+          session.index ~= col.index or math.abs(center - s.offset) > EPS then session = nil end
+    end
+    if direction == -1 then
+      if not session then return noop() end
+      -- Preserve the previously visible edge. Editing a column on the
+      -- left of the old view also moves everything to its right.
+      local offset = session.offset
+      if session.follow_right then offset = offset + col.size - session.size end
+      local result = pan_to(s, offset)
+      if not failed(result) then self.invalidate_workspace(workspace_id) end
+      return result
+    end
+
+    local width = session and next_center_width(col.width, session.original) or col.width
+    local native = bridge()
+    local result
+    if native.center_column then
+      result = native.center_column(window.address, width, workspace_id, monitor_name)
+    elseif not session then
+      -- Older bridges still provide first-notch centering during an upgrade.
+      result = pan_to(s, s.offset + math.floor(center - s.offset + 0.5), nil, true)
+    else
+      return {ok=false,error="Rebuild the native tape bridge for centered resizing"}
+    end
+    if not failed(result) and not session then
+      -- Supersede any pending repair without disarming the new native target.
+      supersede_repairs(workspace_id)
+      centers[monitor_name] = {id=workspace_id, key=window.stable_id or window.address, index=col.index, viewport=s.width,
+        original=col.width, size=col.size, offset=s.offset,
+        follow_right=col.start < s.offset - EPS or
+          (math.abs(col.finish - s.offset - s.width) <= EPS and col.start > s.offset + EPS)}
+    end
+    return result
   end
 
   function self.place_half(direction)

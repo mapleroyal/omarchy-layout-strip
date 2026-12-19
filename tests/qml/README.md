@@ -29,7 +29,7 @@ unequal tile widths, focus changes, duplicate requests, failed requests,
 right-end closes through the last app, overflow, workspace changes and pointer exit timing.
 Right-click coverage includes release timing, the addressed width-cycle action,
 clipped tiles, popup forwarding, busy/resize suppression, and drag cancellation.
-Tile wheel coverage checks both directions of the center action, addressed context,
+Tile wheel coverage checks ordered bursts of down and up on a resizing tile, addressed context,
 fine wheel and trackpad accumulation, inverted mouse delivery, and suppression
 during busy actions, resizing, or a held mouse button. Horizontal tile scrolling
 and vertical arrow scrolling continue to browse strip overflow.

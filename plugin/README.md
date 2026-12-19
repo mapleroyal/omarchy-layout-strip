@@ -16,8 +16,11 @@ Leave the strip to restore normal tile widths and centering.
 The strip waits for each app to close, including any save prompt. Right-click a tile to cycle its column's width
 through half, two-thirds, full, then half again without changing focus or moving
 the pointer. The visible layout stays anchored where its new width permits.
-Scroll up or down over a tile to center it without resizing. A stack stays
-together in its column. Left Super+O retains the separate floating overlay cycle.
+Scroll down over a tile to center it at its current width. Keep scrolling down
+to cycle through half, two-thirds and its original width, skipping duplicates.
+Super+right-drag on the centered app resizes both edges together. Scroll up
+over its tile to return to the previous view and keep the chosen width.
+Stacks stay together. Left Super+O retains the separate floating overlay cycle.
 Floating windows have a small outlined-window marker and remain selectable.
 You can drag tiled columns past floating windows.
 Horizontal scrolling still browses the strip, and

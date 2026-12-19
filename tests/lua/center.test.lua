@@ -21,26 +21,81 @@ function native.snapshot(id, monitor)
   assert(id==1 and monitor=="main")
   return {ok=true, width=1200, offset=offset}
 end
-function native.resize_column() error("centering must not resize") end
+local marker
+function native.center_column(address,width,id,monitor)
+  assert(id==1 and monitor=="main")
+  marker = address
+  if address then
+    local start = 0
+    for _,w in ipairs(windows) do
+      local col=w.layout.column
+      if w.address==address then
+        col.width=width
+        offset=start+(width-1)*600
+        return {ok=true,changed=true}
+      end
+      start=start+col.width*1200
+    end
+    error("stale target")
+  end
+  return {ok=true}
+end
 function native.pan(delta, exact, id, monitor)
-  assert(id==1 and monitor=="main" and exact)
+  assert(id==1 and monitor=="main")
   moves=moves+1
   offset=offset-delta
   return {ok=true}
 end
-local bar=Bar.new(hl,Tape.new(hl),function() error("must preserve pointer") end)
-for i,w in ipairs(windows) do
-  local col = w.layout.column
-  local original=col.width
-  local start = ({0,600,1500})[i]
-  for _,d in ipairs({1,-1}) do
-    for step=1,3 do
-      local response = bar.cycle_window(w.address,1,"main",d)
-      assert(response:find('"ok":true',1,true),response)
-      assert(col.width==original and not w.floating and col.index==i-1)
-      assert(math.abs(offset-(start+(original-1)*600))<.01)
-      assert(moves==i, "repeated wheel input must keep the view still")
-    end
-  end
+local tape=Tape.new(hl)
+local bar=Bar.new(hl,tape,function() error("must preserve pointer") end)
+local function wheel(i,d,width,expected)
+  local w = windows[i]
+  local response=bar.cycle_window(w.address,1,"main",d)
+  assert(response:find('"ok":true',1,true),response)
+  assert(not w.floating and w.layout.column.index==i-1)
+  assert(math.abs(w.layout.column.width-width)<.00001)
+  assert(math.abs(offset-expected)<.01, ("%f vs %f"):format(offset,expected))
+  assert(marker==(d==1 and w.address or nil))
 end
-print("Centering preserves size, focus and tiling for either direction, including both edges")
+-- Idle up is harmless. Down starts at the live width, including custom
+-- fractions. Returning to the previous view retains the most recent size.
+wheel(2,-1,.75,200)
+wheel(2,1,.75,450)
+wheel(2,1,.5,300)
+wheel(2,1,2/3,400)
+wheel(2,1,.75,450)
+wheel(2,1,.5,300)
+wheel(2,-1,.5,200)
+wheel(2,-1,.5,200)
+assert(moves==1)
+-- Skip duplicate half and two-thirds stops. Keep the left or right edge
+-- when the addressed column was previously flush with the viewport.
+offset=0
+wheel(1,1,.5,-300)
+wheel(1,1,2/3,-200)
+wheel(1,1,.5,-300)
+wheel(1,-1,.5,0)
+windows[3].layout.column.width=.667
+offset=.667*1200
+wheel(3,1,.667,1000.2)
+wheel(3,1,.5,900)
+wheel(3,1,.667,1000.2)
+wheel(3,1,.5,900)
+wheel(3,-1,.5,600)
+-- A manual centered resize changes the width, leaving the return anchor.
+wheel(3,1,.5,900)
+native.center_column("0x3",.8,1,"main")
+wheel(3,-1,.8,960)
+-- A preceding column changes all the content to its right.
+wheel(1,1,.5,-300)
+wheel(1,1,2/3,-200)
+wheel(1,-1,2/3,1160)
+-- Explicit navigation ends the session, even at the same camera position.
+wheel(1,1,2/3,-200)
+tape.invalidate_workspace(1)
+assert(marker==nil)
+wheel(1,1,2/3,-200)
+-- A new window can reuse a closed address but must start its own cycle.
+windows[1].stable_id=99
+wheel(1,1,2/3,-200)
+print("Centered wheel widths, both edges, drag retention, navigation and identity passed")

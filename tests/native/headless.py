@@ -350,6 +350,32 @@ def check_bar_browse_pointer():
             assert camera(2,'HEADLESS-2')==other_camera,diagnostic
             cases.append(diagnostic)
 
+def check_center_cycle():
+    monitor = 'HEADLESS-1'
+    evaluate('hl.dispatch(hl.dsp.focus({monitor="HEADLESS-1"})); hl.dispatch(hl.dsp.focus({workspace="12"}))')
+    for title in ('first-center', 'middle-center', 'last-center'):
+        launch(title)
+    focus('middle-center')
+    for title, widths in [('first-center', [.5, 2/3, .5, 2/3]), ('last-center', [.73, .5, 2/3, .73, .5])]:
+        args = json.dumps(addr(title)) + ',12,"HEADLESS-1"'
+        assert evaluate(f'return hl.plugin.tape.resize_column({json.dumps(addr(title))},{widths[0]},12,"HEADLESS-1").ok') == 'true'
+        g = geometry(title, 12, monitor)
+        pan_to(0 if title == 'first-center' else g['finish'] - g['width'], 12, monitor)
+        focused, cursor = active(), ctl('-j', 'cursorpos')
+        for direction, width in [(1, w) for w in widths] + [(-1, widths[-1])]:
+            result = reply(f'omarchy_tape_bar.cycle_window({args},{direction})')
+            assert result['ok'], result
+            time.sleep(.08)
+            g, client = geometry(title, 12, monitor), windows()[title]
+            assert not client['floating'] and abs(g['fraction'] - width) < .00001, g
+            assert active() == focused and ctl('-j', 'cursorpos') == cursor
+            if direction == 1:
+                assert abs(client['at'][0] + client['size'][0] / 2 - 720) <= 2, g
+            else:
+                edge = 0 if title == 'first-center' else g['finish'] - g['width']
+                assert abs(g['offset'] - edge) < 1, g
+        cases.append({'case': 'center_cycle_retains_width_on_exit', 'title': title, 'geometry': g})
+
 def fullscreen_state(title):
     window = windows()[title]
     return {field: window[field] for field in ['fullscreen', 'fullscreenClient']}
@@ -775,6 +801,7 @@ try:
     check_background_widths()
     check_focused_widths()
     check_bar_browse_pointer()
+    check_center_cycle()
     check_fullscreen_swipes()
     if ARGS.cycle_bindings:
         check_window_collections()

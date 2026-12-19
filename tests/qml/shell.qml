@@ -516,6 +516,7 @@ ShellRoot {
           wheelEvent.pixelDelta.y=0; wheelEvent.angleDelta.y=120; wheelEvent.inverted=true;
           widget.tileWheel(first.modelData,wheelEvent);
           check(requestedCommands.length===5 && widget.lastCommand[8]==="1","Mouse wheel direction compensates for inverted delivery");
+          widget.lastCommand=[widget.helper,"close","0x1"];
           widget.actionBusy=true;
           events.mouseWheel(first,first.width/2,first.height/2,Qt.NoButton,Qt.NoModifier,0,120,1);
           widget.actionBusy=false;
@@ -524,7 +525,8 @@ ShellRoot {
           widget.resizing=false;
           wheelEvent.buttons=Qt.LeftButton;
           widget.tileWheel(first.modelData,wheelEvent);
-          check(requestedCommands.length===5,"Busy, resize, and held-button wheel input cannot cycle a window");
+          check(requestedCommands.length===5 && !widget.pendingWheelSteps.length,
+            "Unrelated busy, resize, and held-button input cannot cycle or queue a window");
           requestedCommands=[];
           wheelEvent={pixelDelta:{x:0,y:-15},angleDelta:{x:0,y:-120},inverted:false,buttons:0,accepted:false};
           widget.clearWheelAnchor();
@@ -861,14 +863,15 @@ ShellRoot {
           move(widget,pressPosition.x,pressPosition.y);
           requestedCommands=[];
           events.mouseWheel(widget,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,-120,1);
-          check(widget.lastCommand[2]==="0x1","Initial wheel targets the wide tile under the pointer");
+          check(widget.lastCommand[2]==="0x1" && widget.lastCommand[8]==="1","Wheel down targets the wide tile under the pointer");
           var next=snapshot(12,0,12); next.columns[0].cycled=true;
           widget.applySnapshot(next);
           break;
         case 41:
-          events.mouseWheel(widget,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,-120,1);
-          check(requestedCommands.length===2 && widget.lastCommand[2]==="0x1",
-            "After tile shrink, a wheel delivered to its neighbor keeps the stationary pointer's original target");
+          events.mouseWheel(widget,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,120,1);
+          check(requestedCommands.length===2 && widget.lastWheel.address==="0x2" &&
+            widget.lastCommand[2]==="0x1" && widget.lastCommand[8]==="-1",
+            "After tile shrink, wheel up delivered to its neighbor reverses the original target");
           var second=tileFor("0x2");
           move(second,second.width/4,second.height/2);
           events.mouseWheel(second,second.width/4,second.height/2,Qt.NoButton,Qt.NoModifier,0,-120,1);
@@ -1257,6 +1260,67 @@ ShellRoot {
           events.mouseClick(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.MiddleButton,Qt.NoModifier,1);
           check(requestedCommands.length===4,
             "An extra stationary click on the empty strip issues no further close");
+          away();
+          var wide=snapshot(1,0,21);
+          wide.columns[0].size="large";
+          widget.applySnapshot(wide);
+          break;
+        case 76:
+          requestedCommands=[];
+          var first=tileFor("0x1");
+          pressPosition=first.mapToItem(widget.viewportItem,first.width-3,first.height/2);
+          move(widget.viewportItem,pressPosition.x,pressPosition.y);
+          events.mouseWheel(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,-120,1);
+          widget.actionBusy=true;
+          widget.applySnapshot(snapshot(1,0,21));
+          test.interval=95;
+          break;
+        case 77:
+          events.mouseWheel(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,120,1);
+          check(!widget.lastWheel.address && requestedCommands.length===1 && widget.pendingWheelSteps.length===1,
+            "A busy reversal over newly blank space waits for the in-flight resize");
+          widget.onBackendActionFinished({ok:true});
+          break;
+        case 78:
+          check(requestedCommands.length===2 && widget.lastCommand[2]==="0x1" && widget.lastCommand[8]==="-1",
+            "A queued wheel up still reaches the original window after shrink");
+          requestedCommands=[];
+          for (var step=0;step<4;step++) {
+            events.mouseWheel(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,step===3?120:-120,1);
+            widget.actionBusy=true;
+          }
+          check(requestedCommands.length===1 && widget.pendingWheelSteps.length===3,
+            "A rapid three-notch down burst and reversal start only one RPC at a time");
+          widget.onBackendActionFinished({ok:true});
+          break;
+        case 79:
+        case 80:
+          widget.actionBusy=true;
+          widget.onBackendActionFinished({ok:true});
+          break;
+        case 81:
+          check(requestedCommands.length===4 &&
+            requestedCommands.every(function(c){return c[1]==="cycle_window" && c[2]==="0x1";}) &&
+            requestedCommands.map(function(c){return c[8];}).join(",")==="1,1,1,-1",
+            "Three downs and a final up dispatch once each in arrival order on the same tile");
+          widget.actionBusy=true;
+          for (var step=0;step<10;step++)
+            events.mouseWheel(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,-120,1);
+          events.mouseWheel(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,120,1);
+          check(widget.pendingWheelSteps.length===6 && widget.pendingWheelSteps[5]===-1,
+            "The bounded wheel backlog preserves a final reversal");
+          widget.onBackendActionFinished({ok:false,error:"Synthetic resize failure"});
+          check(!widget.pendingWheelSteps.length,"A failed resize discards pending wheel steps");
+          widget.actionError="";
+          widget.actionBusy=true;
+          events.mouseWheel(widget.viewportItem,pressPosition.x,pressPosition.y,Qt.NoButton,Qt.NoModifier,0,120,1);
+          check(widget.pendingWheelSteps.length===1,"A fresh reversal can wait for an active resize");
+          widget.applySnapshot(snapshot(1,0,22));
+          widget.onBackendActionFinished({ok:true});
+          break;
+        case 82:
+          check(requestedCommands.length===4 && !widget.pendingWheelSteps.length,
+            "Changing workspaces discards queued wheel actions even when an address matches");
           away();
           finish();
           break;

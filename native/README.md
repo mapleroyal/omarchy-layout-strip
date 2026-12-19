@@ -89,6 +89,14 @@ This local Hyprland plugin exposes the following functions to Lua:
   maximum hold prevents indefinite inhibition. Once all physical buttons are up,
   bridge actions also clear a completed lease before they run. Native window
   dragging is excluded, and floating/fullscreen focus needs no protection.
+- `hl.plugin.tape.center_column(address, width, workspaceId, monitorName)` sets
+  an addressed column's width and centers it in one recalculation. During a
+  native right-button resize of that column, horizontal movement from the
+  starting half adjusts both edges equally. Each sample uses the original
+  width and total displacement. Release captures the final position before
+  native fitting finishes. A weak column reference limits this behavior to
+  the selected tile on that monitor. Pass nil for both address and width to
+  clear the selection without changing geometry.
 - `hl.plugin.tape.resize_column(address, width, workspaceId, monitorName)` changes
   the addressed scrolling column's fraction without focusing any window or
   moving the pointer. Resizing the visible focused column keeps its new width

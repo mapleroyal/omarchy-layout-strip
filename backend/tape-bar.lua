@@ -468,13 +468,11 @@ function M.new(hl, tape, finish_navigation)
       if not workspace then return {ok=false,error=reason} end
       local window, window_error = find_column_window(workspace, address, true)
       if not window then return {ok=false,error=window_error} end
-      -- Keep the v2 RPC name and accept either wheel direction. Repeated
-      -- notches are idempotent and never enter the keyboard width cycle.
       if window.fullscreen ~= 0 then return {ok=false,error="Leave fullscreen before centering"} end
       if window.floating then
         return hl.dispatch(hl.dsp.window.center({window=window}))
       end
-      return tape.center(window, workspace_id, monitor_name)
+      return tape.center(window, workspace_id, monitor_name, direction)
     end)
   end
 
