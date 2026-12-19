@@ -350,6 +350,31 @@ def check_bar_browse_pointer():
             assert camera(2,'HEADLESS-2')==other_camera,diagnostic
             cases.append(diagnostic)
 
+def check_single_center(viewport):
+    # The default column fraction is .667 in this fixture. It must have no
+    # effect on the first visible step or the eventual full-width stop.
+    args = json.dumps(addr('singleton')) + ',5,"HEADLESS-1"'
+    original = windows()['singleton']
+    other = windows()['Z']
+    focused, cursor = active(), ctl('-j', 'cursorpos')
+    for direction, fraction in [(1, .5), (1, 2/3), (1, 1), (1, .5), (-1, 1)]:
+        result = reply(f'omarchy_tape_bar.cycle_window({args},{direction})')
+        assert result['ok'], result
+        time.sleep(.08)
+        current = windows()
+        client = current['singleton']
+        expected = original['size'][0] - viewport * (1 - fraction)
+        assert not client['floating'] and abs(client['size'][0] - expected) <= 2, client
+        assert abs(client['at'][0] + client['size'][0] / 2 - 720) <= 2, client
+        tile = reply('omarchy_tape_bar.snapshot("HEADLESS-1")')['columns'][0]
+        assert abs(tile['width'] - fraction) < .00001, tile
+        assert current['Z']['size'] == other['size'] and current['Z']['at'] == other['at']
+        assert active() == focused and ctl('-j', 'cursorpos') == cursor
+    launch('singleton-neighbor')
+    g = geometry('singleton', 5, 'HEADLESS-1')
+    assert abs(g['fraction'] - .5) < .00001, g
+    cases.append({'case': 'single_center_cycle_and_exit_retains_tiled_width', 'geometry': g})
+
 def check_center_cycle():
     monitor = 'HEADLESS-1'
     evaluate('hl.dispatch(hl.dsp.focus({monitor="HEADLESS-1"})); hl.dispatch(hl.dsp.focus({workspace="12"}))')
@@ -798,6 +823,7 @@ try:
     assert abs(single['finish']-single['start']-single['width'])<.6,single
     cases.append({'case':'singleton_still_full_width','geometry':single,
                   'windowWidth':windows()['singleton']['size'][0]})
+    check_single_center(single["width"])
     check_background_widths()
     check_focused_widths()
     check_bar_browse_pointer()

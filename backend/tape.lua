@@ -513,6 +513,11 @@ function M.new(hl)
     return 0.5
   end
 
+  function self.single_centered(id, monitor, key)
+    local session = centers[monitor]
+    return session and session.single and session.id == id and tostring(session.key) == key
+  end
+
   function self.center(window, workspace_id, monitor_name, direction)
     local s = self.snapshot(workspace_id, monitor_name)
     if not s then return {ok=false, error="Scrolling camera unavailable"} end
@@ -521,9 +526,8 @@ function M.new(hl)
       if candidate.index == window.layout.column.index then col = candidate; break end
     end
     if not col then return {ok=false, error="Column changed"} end
-    -- Hyprland forces a single column to fill this workspace. Do not
-    -- silently change its stored width while that preference masks edits.
-    if #s.columns == 1 and hl.get_config("scrolling.fullscreen_on_one_column") then return noop() end
+    local single = #s.columns == 1 and hl.get_config("scrolling.fullscreen_on_one_column")
+    if single and (#col.windows ~= 1 or not bridge().info().singleCenter) then return noop() end
     local session = centers[monitor_name]
     local center = col.start + (col.size - s.width) / 2
     if session then
@@ -533,7 +537,7 @@ function M.new(hl)
         if (w.stable_id or w.address) == session.key then member = w; break end
       end
       if not member or session.id ~= workspace_id or session.viewport ~= s.width or
-          session.index ~= col.index or math.abs(center - s.offset) > EPS then session = nil end
+          session.single ~= single or session.index ~= col.index or math.abs(center - s.offset) > EPS then session = nil end
     end
     if direction == -1 then
       if not session then return noop() end
@@ -546,7 +550,9 @@ function M.new(hl)
       return result
     end
 
-    local width = session and next_center_width(col.width, session.original) or col.width
+    -- The visible entry width of an auto-filled singleton is full even
+    -- when its stored multi-column width is already half. Skip that stop.
+    local width = session and next_center_width(col.width, session.original) or (single and 0.5 or col.width)
     local native = bridge()
     local result
     if native.center_column then
@@ -561,7 +567,7 @@ function M.new(hl)
       -- Supersede any pending repair without disarming the new native target.
       supersede_repairs(workspace_id)
       centers[monitor_name] = {id=workspace_id, key=window.stable_id or window.address, index=col.index, viewport=s.width,
-        original=col.width, size=col.size, offset=s.offset,
+        single=single, original=single and 1 or col.width, size=col.size, offset=s.offset,
         follow_right=col.start < s.offset - EPS or
           (math.abs(col.finish - s.offset - s.width) <= EPS and col.start > s.offset + EPS)}
     end

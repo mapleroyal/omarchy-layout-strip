@@ -306,7 +306,9 @@ function M.new(hl, tape, finish_navigation)
       representative = representative or bucket.entries[1]
       local selected = representative.data
       local width = bucket.overlay and representative.width or bucket.width
-      if not bucket.overlay and (fullscreen or (tiled_count == 1 and hl.get_config("scrolling.fullscreen_on_one_column"))) then
+      local auto_full = tiled_count == 1 and hl.get_config("scrolling.fullscreen_on_one_column") and
+        not (tape.single_centered and tape.single_centered(result.workspaceId, result.monitorName, representative.key))
+      if not bucket.overlay and (fullscreen or auto_full) then
         width = 1
       end
       local column = {columnId = bucket.id, index = position - 1, address = selected.address,

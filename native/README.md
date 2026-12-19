@@ -96,7 +96,11 @@ This local Hyprland plugin exposes the following functions to Lua:
   width and total displacement. Release captures the final position before
   native fitting finishes. A weak column reference limits this behavior to
   the selected tile on that monitor. Pass nil for both address and width to
-  clear the selection without changing geometry.
+  clear the selection. With `singleCenter` support, a lone auto-filled window
+  uses a centered target box at the requested width. The camera stays at zero.
+  A temporary pre-render listener restores that box if a native layout pass
+  resets it during the selection. Clearing the selection restores automatic
+  full width, keeping the chosen column fraction for subsequent tiling.
 - `hl.plugin.tape.resize_column(address, width, workspaceId, monitorName)` changes
   the addressed scrolling column's fraction without focusing any window or
   moving the pointer. Resizing the visible focused column keeps its new width

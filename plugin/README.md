@@ -20,6 +20,9 @@ Scroll down over a tile to center it at its current width. Keep scrolling down
 to cycle through half, two-thirds and its original width, skipping duplicates.
 Super+right-drag on the centered app resizes both edges together. Scroll up
 over its tile to return to the previous view and keep the chosen width.
+A lone app that fills the screen starts at half width on the first downward
+notch, then cycles through two-thirds and full. Scrolling up restores automatic
+full width and keeps the selected width for the next multi-column layout.
 Stacks stay together. Left Super+O retains the separate floating overlay cycle.
 Floating windows have a small outlined-window marker and remain selectable.
 You can drag tiled columns past floating windows.

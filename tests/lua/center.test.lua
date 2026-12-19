@@ -99,3 +99,33 @@ wheel(1,1,2/3,-200)
 windows[1].stable_id=99
 wheel(1,1,2/3,-200)
 print("Centered wheel widths, both edges, drag retention, navigation and identity passed")
+
+-- A lone auto-filled window can have a latent half width. Its first
+-- downward notch shows that half immediately, even if metadata is unchanged.
+tape.invalidate_workspace(1)
+windows={windows[1]}
+local lone=windows[1]
+lone.layout.column.width=.5
+offset=0
+function hl.get_config(name) return name=="scrolling.fullscreen_on_one_column" end
+function native.info() return {ok=true, protocolVersion=2, addressedCamera=true, singleCenter=true} end
+local center=native.center_column
+function native.center_column(...)
+  local result=center(...)
+  offset=0 -- Auto-fill owns the viewport, even when the app is narrower.
+  return result
+end
+local function single_step(direction, width, visible)
+  wheel(1,direction,width,0)
+  local tile=bar.snapshot("main")
+  assert(tile:find('"size":"'..visible..'"',1,true),tile)
+end
+single_step(1,.5,"small")
+single_step(1,2/3,"medium")
+single_step(1,1,"large")
+single_step(1,.5,"small")
+native.center_column(lone.address,.73,1,"main")
+single_step(-1,.73,"large")
+single_step(1,.5,"small")
+single_step(-1,.5,"large")
+print("Lone window skips full-width entry, cycles and retains the last tiled fraction")

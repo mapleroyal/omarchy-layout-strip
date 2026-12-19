@@ -1,6 +1,7 @@
 # Unreleased
 
 - Keep middle-click targets steady through the last app and recenter when the pointer leaves the strip.
+- Cycle an auto-filled lone window directly to half width and keep it centered during mirrored resizing.
 - Scroll down to center and cycle widths, Super+right-drag to resize both edges, and scroll up to restore the view at the new width.
 - Reveal the next column fully when browsing by wheel.
 - Highlight hovered tiles and support dragging tiled columns past floating windows.

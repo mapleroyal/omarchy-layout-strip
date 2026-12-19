@@ -41,9 +41,12 @@ position—which columns are visible—not a thumbnail or recording device.
   Scroll up on that tile to return to the previous view at the chosen width.
 - While centered, hold Super and right-drag on either half of the app. Drag
   away from the middle to widen both sides or inward to narrow them. The
-  column stays tiled and centered after release. Hyprland's automatic
-  full-width setting for a lone column still takes precedence. Left Super+O
-  keeps its separate floating overlay.
+  column stays tiled and centered after release. Left Super+O keeps its
+  separate floating overlay.
+- When a lone app fills the workspace automatically, the first downward notch
+  goes straight to half width. Continue for two-thirds, full and half again.
+  Super+right-drag still resizes from the center. Scroll up to restore automatic
+  full width and keep the chosen width for when another column opens.
 - Tilt the wheel left or right to bring the next clipped or offscreen column
   fully into view. Hold for 240 ms to repeat, accelerating to 105 ms per step.
 - Scroll overflow horizontally with a wheel or trackpad, or vertically over
